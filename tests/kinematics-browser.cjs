@@ -141,7 +141,7 @@ const sha = (name) => crypto.createHash('sha256').update(fs.readFileSync(path.jo
   await msg('g8-msg', 'Saved handDB_controls.csv with 33 trials, propDB_controls.csv and pseDB_controls.csv with 3 blocks, questDB_controls.csv and questScoresDB_controls.csv with answers from 0 sessions, and kinematicsDB_controls.csv with 33 reaches.');
   const controlsCsv = (await read(['KIN', 'controls'], 'kinematicsDB_controls.csv')).trim().split('\n');
   const head = controlsCsv[0].split(',');
-  ok(head.length === 74 && head[0] === 'block_id' && head.slice(-5).join() === 'cohort,dominant_hand,non_dominant_hand,hand_role,is_non_dominant_reach', 'the controls master has the same 74 columns as your controls script');
+  ok(head.length === 75 && head[0] === 'block_id' && head.slice(-6, -1).join() === 'cohort,dominant_hand,non_dominant_hand,hand_role,is_non_dominant_reach' && head[74] === 'Experiment', 'the controls master has the same 74 columns as your controls script, then Experiment');
   const rows = controlsCsv.slice(1).map(line => Object.fromEntries(line.split(',').map((v, i) => [head[i], v])));
   const first = (id) => rows.filter(r => r.participant_id === id);
   ok(first('301')[0].block_id === '301/s1/baseline-1' && first('301')[0].session === 's1', 'block IDs use the same participant, session and block as handDB');
@@ -151,7 +151,7 @@ const sha = (name) => crypto.createHash('sha256').update(fs.readFileSync(path.jo
   const peaks = rows.map(r => +r.peak_velocity_m_s);
   ok(peaks.every(v => v > 1.4 && v < 1.9), `peak speed matches the synthetic reach (${Math.min(...peaks).toFixed(2)} to ${Math.max(...peaks).toFixed(2)} m/s)`);
   const hand = (await read(['KIN', 'controls'], 'handDB_controls.csv')).trim().split('\n');
-  ok(hand[0].endsWith('"Group","DominantHand","LessAffectedHand"') && hand[1].endsWith('"Control","LEFT",""'), 'handDB carries the recorded dominant hand');
+  ok(hand[0].endsWith('"Group","DominantHand","LessAffectedHand","Experiment"') && hand[1].endsWith('"Control","LEFT","",""'), 'handDB carries the recorded dominant hand');
   const details = await p.evaluate(async () => { const out = []; for await (const [n] of (await window.__dir(['KIN', 'controls', 'kinematics_details'])).entries()) out.push(n); return out.sort(); });
   ok(details.includes('all_trial_metrics.csv') && details.includes('all_block_audit.csv') && details.includes('kinematics_non_dominant_valid_reaches.csv') && details.includes('batch_summary.json'), 'the supporting files are saved together');
   const report = await read(['KIN', 'controls'], 'report_controls.txt');
@@ -202,8 +202,8 @@ const sha = (name) => crypto.createHash('sha256').update(fs.readFileSync(path.jo
   await msg('g8-msg', 'Saved handDB_patients.csv with 44 trials, propDB_patients.csv and pseDB_patients.csv with 4 blocks, questDB_patients.csv and questScoresDB_patients.csv with answers from 0 sessions, and kinematicsDB_patients.csv with 33 reaches.');
   const patientsCsv = (await read(['KIN', 'patients'], 'kinematicsDB_patients.csv')).trim().split('\n');
   const patientsHead = patientsCsv[0].split(',');
-  ok(patientsHead.length === 73 && patientsHead.slice(0, 69).join() === head.slice(0, 69).join() && !patientsHead.includes('dominant_hand'), 'the patients master starts with the same 69 columns as your patient script');
-  ok(patientsHead.slice(-4).join() === 'less_affected_hand,more_affected_hand,hand_role,is_more_affected_reach', 'the affected hand columns are added at the end');
+  ok(patientsHead.length === 74 && patientsHead.slice(0, 69).join() === head.slice(0, 69).join() && !patientsHead.includes('dominant_hand'), 'the patients master starts with the same 69 columns as your patient script');
+  ok(patientsHead.slice(-5, -1).join() === 'less_affected_hand,more_affected_hand,hand_role,is_more_affected_reach' && patientsHead.at(-1) === 'Experiment', 'the affected hand columns are added at the end, then Experiment');
   const patientRows = patientsCsv.slice(1).map(line => Object.fromEntries(line.split(',').map((v, i) => [patientsHead[i], v])));
   const patient = (id) => patientRows.filter(r => r.participant_id === id);
   ok(patient('401').length === 11 && patient('401').every(r => r.less_affected_hand === 'RIGHT' && r.more_affected_hand === 'LEFT' && r.hand_role === (r.hand === 'LEFT' ? 'more_affected' : 'less_affected') && r.is_more_affected_reach === (r.hand === 'LEFT' ? 'True' : 'False')), 'a patient whose less affected hand is the right hand is labelled from their session');
@@ -222,7 +222,7 @@ const sha = (name) => crypto.createHash('sha256').update(fs.readFileSync(path.jo
     });
   }, ['401', '403', '404']);
   const plainLines = ((plain.files || []).find(f => f.name === 'kinematics_all_valid_reaches_master.csv') || { text: '' }).text.trim().split('\n');
-  ok(plainLines.length === 34 && plainLines[0].split(',').length === 69 && plainLines.every((line, i) => patientsCsv[i].startsWith(line + ',') && patientsCsv[i].slice(line.length + 1).split(',').length === 4), 'every value the script wrote is unchanged, character for character, with the four columns added after it');
+  ok(plainLines.length === 34 && plainLines[0].split(',').length === 69 && plainLines.every((line, i) => patientsCsv[i].startsWith(line + ',') && patientsCsv[i].slice(line.length + 1).split(',').length === 5), 'every value the script wrote is unchanged, character for character, with the four hand columns and Experiment added after it');
   const patientSummary = JSON.parse(await read(['KIN', 'patients', 'kinematics_details'], 'batch_summary.json'));
   ok(patientSummary.less_affected_hand_not_known.join() === '404' && patientSummary.affected_hand_rule.includes('less affected hand'), 'the summary describes where the affected hand comes from');
   ok(await exists(['KIN', 'patients', 'kinematics_details'], 'processing_errors.csv'), 'the processing errors are saved');

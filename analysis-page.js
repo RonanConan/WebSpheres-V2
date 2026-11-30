@@ -92,6 +92,10 @@
         $('layout').replaceChildren(...sections);
     }
 
+    const addedColumns = (...cs) => {
+        const names = Array.from(new Set(cs.flatMap(c => (c && c.newColumns) || [])));
+        return names.length ? ` This adds the ${names.join(' and ')} ${names.length === 1 ? 'column' : 'columns'} to the current ${cs.length > 1 ? 'masters' : 'master'}.` : '';
+    };
     const needsConfirm = (c) => !!c && (!c.comparable || c.changed > 0 || c.missing > 0);
 
     function changeList(c) {
@@ -112,7 +116,7 @@
         $('kin-comparison').classList.toggle('bad', needsConfirm(c));
         if (!c) $('kin-comparison').textContent = 'This will be the first kinematics master for this group.';
         else if (!c.comparable) $('kin-comparison').textContent = 'The current kinematics master has different columns, so it could not be compared with these sessions.';
-        else $('kin-comparison').textContent = `${reaches(c.added, 'new ')}, and ${plural(c.changed + c.missing, 'existing row')} changed.`;
+        else $('kin-comparison').textContent = `${reaches(c.added, 'new ')}, and ${plural(c.changed + c.missing, 'existing row')} changed.${addedColumns(c)}`;
         fillList('kin-problems', 'kin-problems-list', A.kinematicsProblems(k));
         fillList('kin-changes', 'kin-changes-list', changeList(c));
         fillList('kin-reasons', 'kin-reasons-list', k.reasons.map(item => `${item.qc_reason}: ${plural(+item.trials, 'trial')}`));
@@ -254,7 +258,7 @@
         $('psych-comparison').classList.toggle('bad', confirm);
         if (!c) $('psych-comparison').textContent = 'These will be the first proportions and PSE masters for this group.';
         else if (!c.comparable || !state.propComparison || !state.propComparison.comparable) $('psych-comparison').textContent = 'A current proportions or PSE master has different columns, so it could not be compared with these sessions.';
-        else $('psych-comparison').textContent = `${plural(c.added, 'new block')}, and ${plural(c.changed + c.missing + state.propComparison.changed + state.propComparison.missing, 'existing row')} changed.`;
+        else $('psych-comparison').textContent = `${plural(c.added, 'new block')}, and ${plural(c.changed + c.missing + state.propComparison.changed + state.propComparison.missing, 'existing row')} changed.${addedColumns(state.propComparison, c)}`;
         $('psych-hand').textContent = `Percentage of reaches made with the ${handWord()} at each target. A dash means the target had a skipped trial, so it is left out of the fit, as in the R script.`;
         $('psych-shown').hidden = !shown.length;
         $('prop-table').replaceChildren(tableOf(['Participant', 'Session', 'Block', ...Array.from({ length: 11 }, (_, i) => String(i + 1))], shown.map(row => [row.ID, String(row.Session), row.Block, ...Array.from({ length: 11 }, (_, i) => proportionCell(row, i + 1))])));
@@ -279,7 +283,7 @@
         const skipped = result.questSessions.filter(q => q.status === 'skipped').length;
         if (!c && !sc) $('quest-comparison').textContent = 'These will be the first questionnaire masters for this group.';
         else if (!c || !sc || !c.comparable || !sc.comparable) $('quest-comparison').textContent = 'A current questionnaire master has different columns, so it could not be compared with these sessions.';
-        else $('quest-comparison').textContent = `${plural(new Set(sc.addedRows.map(row => `${row.ID}|${row.Session}`)).size, 'session')} with new scores, and ${plural(c.changed + c.missing + sc.changed + sc.missing, 'existing row')} changed.`;
+        else $('quest-comparison').textContent = `${plural(new Set(sc.addedRows.map(row => `${row.ID}|${row.Session}`)).size, 'session')} with new scores, and ${plural(c.changed + c.missing + sc.changed + sc.missing, 'existing row')} changed.${addedColumns(c, sc)}`;
         $('quest-summary').textContent = `${plural(answered, 'session')} with answers, ${plural(skipped, 'session')} skipped, ${plural(result.questMissing.length, 'session')} without answers. Scores are shown for the sessions added in this run.`;
         const shown = state.questShown;
         const scoreIds = [];
@@ -338,7 +342,7 @@
         $('comparison').classList.toggle('bad', needsConfirm(c));
         if (!c) $('comparison').textContent = 'This will be the first master for this group.';
         else if (!c.comparable) $('comparison').textContent = 'The current master has different columns, so it could not be compared with these sessions.';
-        else $('comparison').textContent = `${plural(c.addedParticipants, 'new participant')}, ${plural(c.added, 'new trial')}, and ${plural(c.changed + c.missing, 'existing row')} changed.`;
+        else $('comparison').textContent = `${plural(c.addedParticipants, 'new participant')}, ${plural(c.added, 'new trial')}, and ${plural(c.changed + c.missing, 'existing row')} changed.${addedColumns(c)}`;
         fillList('changes', 'changes-list', changeList(c));
         renderLayout(result);
         fillList('stops', 'stops-list', result.stops);
@@ -710,7 +714,7 @@
             }
             const plan = A.kinematicsPlan(state.result);
             const run = await runKinematics({ group: state.group, blocks: plan.blocks, dominant: plan.dominant });
-            const kinematics = A.readKinematics(run, state.group);
+            const kinematics = A.readKinematics(run, state.group, state.result.blocks);
             if (!kinematics.masterRows) throw new Error(['No reach passed the quality checks, so the kinematics master would be empty.', ...A.kinematicsProblems(kinematics).slice(0, 1)].join(' '));
             const old = await readText(await state.root.getDirectoryHandle(state.group), outputNames().kinematics);
             const comparison = old === null ? null : A.compareKinematics(old, kinematics.master);
@@ -932,6 +936,8 @@
     }
 
     $('practice-banner').hidden = !includePractice;
+    $('g1-practice').hidden = includePractice;
+    $('g1-practice-go').addEventListener('click', () => window.open(location.pathname + '?practice=1', '_blank'));
     document.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click', () => { state.open = +button.dataset.open; render(); }));
     document.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => next(+button.dataset.next)));
     document.querySelectorAll('[data-group]').forEach(button => button.addEventListener('click', () => chooseGroup(button.dataset.group)));

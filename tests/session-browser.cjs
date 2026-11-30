@@ -14,7 +14,7 @@ const { ok, done } = counter('SESSION BROWSER');
   console.log('SETUP PHASE');
   let s = await state();
   ok(s && s.dominantHand === 'RIGHT', 'dominant hand starts on Right');
-  ok(s && s.version === '2.9.2' && s.phase === 'setup' && s.setupLocked === false && s.mode === 'standard' && s.totalTrials === 352 && s.endReason === '', 'state sent on connect: version, phase setup, standard 352, unlocked');
+  ok(s && s.version === '2.10.0' && s.phase === 'setup' && s.setupLocked === false && s.mode === 'standard' && s.totalTrials === 352 && s.endReason === '', 'state sent on connect: version, phase setup, standard 352, unlocked');
   ok(s.calib && !s.calib.reach.done && !s.calib.height.done && !s.calib.lap.done && s.backup && s.backup.trials === 0, 'state carries calibration and backup counts');
   let r = await cmd('setParticipant', 'P01');
   ok(r.result.ok && r.next && r.next.type === 'state' && r.next.participantId === 'P01', 'setParticipant → cmdResult ok, then a fresh state with the ID');
@@ -211,7 +211,7 @@ const { ok, done } = counter('SESSION BROWSER');
   });
   ok(xr.ar === 'XRMode,ar', 'run started in AR: saved as ar');
   ok(xr.both === 'XRMode,ar;vr', 'switched mid-run: both saved, in order');
-  ok(xr.none === 'XRMode,' && xr.last === 'Group', 'not in a headset view: blank; Group is the row added last');
+  ok(xr.none === 'XRMode,' && xr.last === 'ExperimentID', 'not in a headset view: blank; ExperimentID is the row added last');
 
   console.log('SKIP, UNLOCK');
   r = await cmd('skip');

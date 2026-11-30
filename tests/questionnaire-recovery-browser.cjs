@@ -12,7 +12,7 @@ const START1 = '2026-10-22T12:30:00.000Z';
 const START = '2026-10-22T12:40:00.000Z';
 const info = (id, start, extra) => `Key,Value\nParticipantID,${id}\nSessionStartISO,${start}\nDominantHand,LEFT\n${extra || ''}`;
 const BASE = {
-  type: 'state', version: '2.9.2', sessionId: 'sA', phase: 'complete', endReason: 'finished', participantId: 'P21', filePrefix: 'P21_block2_', sessionPrefix: 'P21_', experimenter: 'RT', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'standard', totalTrials: 6, setupLocked: true,
+  type: 'state', version: '2.10.0', sessionId: 'sA', phase: 'complete', endReason: 'finished', participantId: 'P21', filePrefix: 'P21_block2_', sessionPrefix: 'P21_', experimenter: 'RT', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'standard', totalTrials: 6, setupLocked: true,
   calib: { reach: { done: true, hand: 'LEFT', distance: 0.6, radius: 0.45 }, height: { done: true, height: 1.2 }, lap: { done: true, home: { x: 0, y: 0.9, z: -0.4 } } },
   recentred: true, cue: null, sessionMs: 125000, trialCount: 6, recentreCount: 0, pauses: 0, run: 2, plannedRuns: 2,
   plan: { mode: 'standard', home: 'one-box', charts: [], runs: [{ condition: 1, off: false, recal: false }, { condition: 2, off: false, recal: false }] },

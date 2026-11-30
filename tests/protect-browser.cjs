@@ -1,6 +1,6 @@
 const { serve, launch, counter } = require('./harness.cjs');
 const { ok, done } = counter('PROTECT BROWSER');
-const VERSION = '2.9.2';
+const VERSION = '2.10.0';
 const BASE = { type: 'state', version: VERSION, sessionId: 'A', phase: 'setup', endReason: '', participantId: '', filePrefix: 'P9_', sessionPrefix: 'P9_', experimenter: '', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, plannedRuns: 1, run: 1, setupLocked: false, calib: { reach: { done: true, hand: 'RIGHT', distance: 0.6, radius: 0.48 }, height: { done: true, height: 1 }, lap: { done: true, home: { x: 0, y: 0.9, z: -0.4 } } }, recentred: true, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: '' };
 const FAKE_WAKE = `
   window.__wake = { requests: 0, released: 0, fail: false, locks: [] };
@@ -81,7 +81,7 @@ async function open(b, init) {
   }
   for (const [name, init] of [['refused', FAKE_WAKE + 'window.__wake.fail = true;'], ['unsupported', `Object.defineProperty(navigator, 'wakeLock', { value: undefined });`]]) {
     const { ctx, p, errs, st, frame, tick } = await open(b, init);
-    await st({ participantId: 'P9', experimenter: 'Jo' }); await frame(); await tick(600);
+    await st({ participantId: 'P9', experimenter: 'Jo', experimentId: 'exp027' }); await frame(); await tick(600);
     const row = await p.evaluate(() => document.getElementById('g6-wake').textContent);
     ok(row.includes('The laptop may go to sleep. Check its power settings.'), `${name}: Check step warns`);
     const adv = await p.evaluate(() => document.getElementById('g6-advisory').textContent);
@@ -123,7 +123,7 @@ async function open(b, init) {
   console.log('SKIP TARGET');
   {
     const { ctx, p, st, frame, tick } = await open(b, FAKE_WAKE);
-    await st({ phase: 'running', participantId: 'P9', experimenter: 'Jo', setupLocked: true }); await frame(); await tick();
+    await st({ phase: 'running', participantId: 'P9', experimenter: 'Jo', experimentId: 'exp027', setupLocked: true }); await frame(); await tick();
     const g = await p.evaluate(() => { const r = (i) => { const x = document.getElementById(i).getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; }; return { pause: r('g-pause'), skip: r('g-skip'), end: r('g-end'), save: r('g-save-headset'), spoke: r('g-note-spoke') }; });
     ok(g.skip.t >= g.pause.b, 'Skip target on a lower row than Pause');
     ok(g.spoke.t >= g.pause.b && g.save.t >= g.spoke.b && g.skip.t >= g.save.b && g.skip.t - g.pause.b >= 120, 'Skip target at least two rows below Pause');
@@ -143,7 +143,7 @@ async function open(b, init) {
   {
     const { ctx, p, errs, st, frame, tick } = await open(b, FAKE_WAKE);
     const shown = () => p.evaluate(() => { const e = document.getElementById('stage-alert'); return e.hidden ? null : e.textContent; });
-    await st({ phase: 'running', participantId: 'P9', experimenter: 'Jo' }); await frame(); await tick(4000); await frame(); await tick();
+    await st({ phase: 'running', participantId: 'P9', experimenter: 'Jo', experimentId: 'exp027' }); await frame(); await tick(4000); await frame(); await tick();
     const guideText = await p.evaluate(() => document.getElementById('g-alert').textContent);
     ok(guideText.includes('hand not tracked'), 'alert raised');
     ok(await shown() === null, 'guide open: alert in the guide only');

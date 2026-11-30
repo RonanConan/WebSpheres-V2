@@ -51,7 +51,7 @@ async function openPractice(b, viewport) {
     const { p: host, ctx: hctx } = await openHost(b);
     const info = await host.evaluate(() => { window.__dm.participantId = 'P1'; return { info: window.__dm.buildSessionInfo(), file: window.__dm.filePrefix(), session: window.__dm.sessionPrefix(), practice: !!window.__practice, scripts: [...document.scripts].some(s => s.src.includes('practice')) }; });
     ok(!info.scripts && !info.practice, 'headset page without ?practice: no practice code');
-    ok(!info.info.includes('Practice') && info.info.trimEnd().split('\n').at(-1) === 'Group,', 'real session info has no Practice row and ends with Group, blank until it is chosen');
+    ok(!info.info.includes('Practice') && info.info.trimEnd().split('\n').at(-2) === 'Group,' && info.info.trimEnd().split('\n').at(-1) === 'ExperimentID,', 'real session info has no Practice row and ends with Group and ExperimentID, blank until they are chosen');
     ok(info.file === 'P1_' && info.session === 'P1_', 'real file names unmarked');
     await hctx.close();
 
@@ -81,7 +81,7 @@ async function openPractice(b, viewport) {
   ok(seen.includes('Connected'), 'Connect step passes (' + seen + ')');
 
   console.log('SETUP WITH THE SIMULATED PARTICIPANT');
-  await p.fill('#g-exp', 'Jo Smith');
+  await p.fill('#g-xp', '27'); await p.fill('#g-exp', 'Jo Smith');
   await p.fill('#g-id', 'G05');
   await p.click('[data-g="group"][data-v="Control"]');
   await p.click('#g-confirm');
@@ -254,7 +254,7 @@ async function openPractice(b, viewport) {
   const files = await openDownload(p.dl[0], OUT);
   ok(files.length >= 8 && files.every(x => x.path.split('/').pop().startsWith('PRACTICE_G05_')), `every file inside marked (${files.length} files)`);
   const infos = files.filter(x => /session-info/.test(x.path));
-  ok(infos.length === 2 && infos.every(x => x.text.trimEnd().split('\n').at(-1) === 'Practice,1'), 'each block\'s session info ends with Practice,1');
+  ok(infos.length === 2 && infos.every(x => x.text.trimEnd().split('\n').at(-2) === 'Practice,1' && x.text.trimEnd().split('\n').at(-1) === 'ExperimentID,exp027'), 'each block\'s session info ends with Practice,1, then the experiment');
   ok(infos.every(x => x.text.split('\n').filter(l => l.startsWith('XRMode,')).length === 1), 'session info still has its XRMode row');
   const trial = files.find(x => /vr-session-data/.test(x.path));
   ok(trial.text.split('\n')[0] === 'Trial,Timestamp,Target,Hand,Points,HitType,DecisionTime,TotalMovementTime,RecentreCount,ParticipantID,Block', 'trial CSV header same as a real session');
@@ -274,7 +274,7 @@ async function openPractice(b, viewport) {
     const { ctx: c, p: q, f: g } = await openPractice(b);
     const open = (n) => q.waitForFunction((k) => +(document.querySelector('#guide .step.open')?.dataset.step || 0) === k, n, { timeout: 15000, polling: 50 });
     await open(2);
-    await q.fill('#g-exp', 'Jo Smith');
+    await q.fill('#g-xp', '27'); await q.fill('#g-exp', 'Jo Smith');
     await q.fill('#g-id', 'H1');
     await q.click('[data-g="group"][data-v="Control"]');
     await q.click('#g-confirm');
@@ -315,7 +315,7 @@ async function openPractice(b, viewport) {
     const toggle = (kind) => q.click(`[data-trouble="${kind}"]`);
     const on = (kind) => q.evaluate((k) => document.querySelector(`[data-trouble="${k}"]`).classList.contains('on'), kind);
     await open(2);
-    await q.fill('#g-exp', 'Jo Smith');
+    await q.fill('#g-xp', '27'); await q.fill('#g-exp', 'Jo Smith');
     await q.fill('#g-id', 'T1');
     await q.click('[data-g="group"][data-v="Control"]');
     await q.click('#g-confirm');

@@ -5,12 +5,12 @@ const { openDownload } = require('./unzip.cjs');
 const { ok, done } = counter('QUALITY BROWSER');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-quality-'));
-const VERSION = '2.9.2';
+const VERSION = '2.10.0';
 const row = (t, o) => {
   const a = Object.assign({ target: true, valid: 1, x: 0, y: 1.2, z: 0, rec: 0 }, o);
   return `${t},0.1,1,-0.3,0,0.9,-0.4,${a.target ? '0.1,1.2,-0.4' : ',,'},${a.valid},0,0,0,0,0,0,1,${a.x},${a.y},${a.z},0,0,0,1,${a.rec}\n`;
 };
-const STATE = { type: 'state', version: VERSION, sessionId: 'A', phase: 'running', endReason: '', participantId: 'P1', filePrefix: 'P1_block1_', sessionPrefix: 'P1_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'standard', totalTrials: 352, setupLocked: true, calib: null, recentred: true, cue: null, sessionMs: 1000, trialCount: 5, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 2, plan: { mode: 'standard', home: 'one-box', runs: [{ condition: 1, off: false, recal: false }, { condition: 2, off: false, recal: false }] }, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: 'Key,Value\n' };
+const STATE = { type: 'state', version: VERSION, sessionId: 'A', phase: 'running', endReason: '', participantId: 'P1', filePrefix: 'P1_block1_', sessionPrefix: 'P1_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'standard', totalTrials: 352, setupLocked: true, calib: null, recentred: true, cue: null, sessionMs: 1000, trialCount: 5, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 2, plan: { mode: 'standard', home: 'one-box', runs: [{ condition: 1, off: false, recal: false }, { condition: 2, off: false, recal: false }] }, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: 'Key,Value\n' };
 
 async function observerSuite(b) {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });

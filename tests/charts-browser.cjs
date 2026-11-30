@@ -4,7 +4,7 @@ const { openDownload, readZip } = require('./unzip.cjs');
 const { ok, done } = counter('CHARTS BROWSER');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-charts-'));
-const VERSION = '2.9.2';
+const VERSION = '2.10.0';
 const kin = (t, x, z, o) => {
   const a = Object.assign({ target: true, valid: 1, rec: 0, hx: 0, hz: -0.4, y: 1 }, o);
   return `${t},${x},${a.y},${z},${a.hx},0.9,${a.hz},${a.target ? '0.1,1.2,-0.5' : ',,'},${a.valid},0,0,0,0,0,0,1,0,1.2,0,0,0,0,1,${a.rec}\n`;
@@ -162,7 +162,7 @@ async function panelSuite(b) {
   const text = (id) => O((i) => document.getElementById(i).textContent, id);
   const charts = () => O(() => [...document.querySelectorAll('#res-charts [data-chart]')].map(x => x.dataset.chart));
   const RUNS = [{ condition: 1, off: false, recal: false }];
-  const STATE = { type: 'state', version: VERSION, sessionId: 'A', phase: 'setup', endReason: '', participantId: 'P1', filePrefix: 'P1_', sessionPrefix: 'P1_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: { reach: { done: true, hand: 'RIGHT', distance: 0.6, radius: 0.5 }, height: { done: true, height: 1 }, lap: { done: true, home: { x: 0, y: 0.9, z: -0.4 } } }, recentred: true, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 1, plan: null, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: 'Key,Value\nCondition,1\n' };
+  const STATE = { type: 'state', version: VERSION, sessionId: 'A', phase: 'setup', endReason: '', participantId: 'P1', filePrefix: 'P1_', sessionPrefix: 'P1_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: { reach: { done: true, hand: 'RIGHT', distance: 0.6, radius: 0.5 }, height: { done: true, height: 1 }, lap: { done: true, home: { x: 0, y: 0.9, z: -0.4 } } }, recentred: true, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 1, plan: null, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: 'Key,Value\nCondition,1\n' };
 
   console.log('RUN PLAN TICKS');
   await emit(STATE);

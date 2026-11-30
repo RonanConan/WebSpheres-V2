@@ -11,7 +11,7 @@ function questionnaireFiles(id, lastStart, prefix) {
   const defs = Q.study().defs;
   const answers = { GQ1: { value: 'Yes', text: 'Faster, I think.' }, GQ2: { value: 'Right', text: 'Easier.' }, GQ3: { value: 'Unsure', text: 'Hard to say.' } };
   defs.filter(d => d.type === 'scale').forEach(d => d.items.forEach(item => { answers[item.id] = { value: d.scale.values[2] }; }));
-  const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: false, appVersion: '2.9.2', afterBlock: 1, status: 'submitted', submittedAt: '2026-11-12T11:00:00.000Z' };
+  const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: false, appVersion: '2.10.0', afterBlock: 1, status: 'submitted', submittedAt: '2026-11-12T11:00:00.000Z' };
   return [
     { path: `questionnaires/${prefix}questionnaire-${STAMP}.csv`, parts: [Q.toCsv(Q.COLUMNS, Q.rawRows(defs, answers, meta))] },
     { path: `questionnaires/${prefix}questionnaire-definitions-${STAMP}.json`, parts: [JSON.stringify(Q.snapshot(defs))] }
@@ -185,7 +185,7 @@ const PICKER = () => {
   await waitMsg('g8-msg', 'Saved handDB_patients.csv with 704 trials');
   const master = await read(['NEW', 'patients'], 'handDB_patients.csv');
   ok(master.trim().split('\n').length === 705, 'the master has a header and 704 rows');
-  ok(master.split('\n')[1].endsWith('"Patient","","RIGHT"'), 'rows carry the group');
+  ok(master.split('\n')[1].endsWith('"Patient","","RIGHT",""'), 'rows carry the group');
   ok((await list(['NEW', 'patients'])).join() === 'blocks_patients.csv,handDB_patients.csv,history,kinematicsDB_patients.csv,kinematics_details,propDB_patients.csv,pseDB_patients.csv,questDB_patients.csv,questScoresDB_patients.csv,report_patients.txt,zips', 'the master, summary and report are saved');
   ok((await list(['NEW', 'patients', 'history'])).length === 0, 'nothing goes to history on the first save');
   ok(await enabled(8), 'Next is enabled after saving');
@@ -460,7 +460,7 @@ const PICKER = () => {
   await restart();
   const kinCurrent = await read(['NEW', 'patients'], 'kinematicsDB_patients.csv');
   const kinLines = kinCurrent.split('\n');
-  await putText(['NEW', 'patients'], 'kinematicsDB_patients.csv', kinLines.map((line, i) => (i === 1 ? line.replace(/,1$/, ',2') : line)).join('\n'));
+  await putText(['NEW', 'patients'], 'kinematicsDB_patients.csv', kinLines.map((line, i) => (i === 1 ? line.replace(/,1,$/, ',2,') : line)).join('\n'));
   await goToStep4('patients');
   await readSessions();
   await tick(5, 0);
@@ -516,8 +516,12 @@ const PICKER = () => {
   console.log('PRACTICE MODE');
   await put(['NEW', 'patients', 'zips'], 'practice.zip', await sessionZip('900', [{ n: 11 }], { practice: true, day: 13 }));
   const realMaster = await read(['NEW', 'patients'], 'handDB_patients.csv');
+  await p.click('[data-open="1"]');
+  const practiceOpened = await p.evaluate(() => { const calls = []; const real = window.open; window.open = (...args) => { calls.push(args); return null; }; document.getElementById('g1-practice-go').click(); window.open = real; return calls; });
+  ok(practiceOpened.length === 1 && practiceOpened[0][0] === '/analysis.html?practice=1' && practiceOpened[0][1] === '_blank', 'Open practice mode opens the practice page in a new tab');
   await p.goto('https://test.local/analysis.html?practice');
   await p.waitForSelector('.step.open');
+  ok(await p.evaluate(() => document.getElementById('g1-practice').hidden && !document.getElementById('practice-banner').hidden), 'in practice mode the button is hidden and the banner is shown');
   await pick(['NEW']);
   await goToStep4('patients');
   await readSessions();

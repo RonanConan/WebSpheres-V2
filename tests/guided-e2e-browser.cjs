@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   console.log('GUIDED SESSION, BUTTONS ONLY (real headset page ⇄ real observer)');
   await waitStep(2);
   ok(true, 'connects and moves to step 2 by itself');
-  await o.fill('#g-exp', 'Jo Smith');
+  await o.fill('#g-xp', '27'); await o.fill('#g-exp', 'Jo Smith');
   await o.fill('#g-id', 'G05');
   await o.click('[data-g="group"][data-v="Control"]');
   await o.click('[data-g="dom"][data-v="RIGHT"]');

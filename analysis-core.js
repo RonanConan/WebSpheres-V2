@@ -1,9 +1,9 @@
 const WebSpheresAnalysis = (() => {
-    const VERSION = '1.10.2';
-    const COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Trial', 'Target', 'Hand', 'Points', 'HitType', 'DecisionTime', 'MovementTime', 'BlockOrder', 'Phase', 'Condition', 'Mode', 'Group', 'DominantHand', 'LessAffectedHand'];
-    const PROP_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Target', 'total_trials', 'targeted_hits', 'TargetedHand', 'Proportion'];
-    const PSE_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'TargetedHand', 'PSE_raw', 'PSE', 'PSE_bounded'];
-    const BLOCK_COLUMNS = ['ID', 'Session', 'Block', 'BlockOrder', 'BlockType', 'BlockNum', 'Phase', 'Condition', 'Mode', 'BlockStart', 'BlockEnd', 'PlannedTrials', 'CompletedTrials', 'RowsInHandDB', 'EndReason', 'Plan', 'AppVersion', 'Practice', 'KinematicsFiles', 'SourceZip', 'SourceFolder', 'OtherCopies', 'Group', 'DominantHand', 'LessAffectedHand'];
+    const VERSION = '1.11.0';
+    const COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Trial', 'Target', 'Hand', 'Points', 'HitType', 'DecisionTime', 'MovementTime', 'BlockOrder', 'Phase', 'Condition', 'Mode', 'Group', 'DominantHand', 'LessAffectedHand', 'Experiment'];
+    const PROP_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Target', 'total_trials', 'targeted_hits', 'TargetedHand', 'Proportion', 'Experiment'];
+    const PSE_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'TargetedHand', 'PSE_raw', 'PSE', 'PSE_bounded', 'Experiment'];
+    const BLOCK_COLUMNS = ['ID', 'Session', 'Block', 'BlockOrder', 'BlockType', 'BlockNum', 'Phase', 'Condition', 'Mode', 'BlockStart', 'BlockEnd', 'PlannedTrials', 'CompletedTrials', 'RowsInHandDB', 'EndReason', 'Plan', 'AppVersion', 'Practice', 'KinematicsFiles', 'SourceZip', 'SourceFolder', 'OtherCopies', 'Group', 'DominantHand', 'LessAffectedHand', 'Experiment'];
     const GROUPS = { patients: 'Patient', controls: 'Control' };
     const REQUIRED = ['Trial', 'Target', 'Hand', 'Points', 'HitType', 'DecisionTime', 'TotalMovementTime'];
     const FILE_KIND = /^(.*?)(vr-session-data|session-info|kinematics-LEFT|kinematics-RIGHT)-(\d{4}-\d{2}-\d{2}T[\d-]+)\.csv$/;
@@ -11,8 +11,8 @@ const WebSpheresAnalysis = (() => {
     const RESUME_LIMIT_MS = 24 * 60 * 60 * 1000;
     const { crc32 } = typeof WebSpheresZip !== 'undefined' ? WebSpheresZip : require('./zip-writer.js');
     const Q = typeof WebSpheresQuestionnaires !== 'undefined' ? WebSpheresQuestionnaires : (typeof require === 'function' ? require('./questionnaire-core.js') : null);
-    const QUEST_COLUMNS = ['ID', 'Session', 'Group', 'DominantHand', 'LessAffectedHand', 'QuestionnaireID', 'QuestionnaireVersion', 'ItemID', 'ItemOrder', 'Subscales', 'Reverse', 'Response', 'ResponseLabel', 'ScoredResponse', 'FollowUpPrompt', 'FollowUpText', 'HandRelative', 'AfterBlock', 'SubmittedAt', 'SourceZip'];
-    const QSCORE_COLUMNS = ['ID', 'Session', 'Group', 'DominantHand', 'LessAffectedHand', 'QuestionnaireID', 'QuestionnaireVersion', 'Score', 'Label', 'Method', 'Value', 'ItemsUsed', 'ItemsExpected', 'AfterBlock', 'SubmittedAt', 'SourceZip'];
+    const QUEST_COLUMNS = ['ID', 'Session', 'Group', 'DominantHand', 'LessAffectedHand', 'QuestionnaireID', 'QuestionnaireVersion', 'ItemID', 'ItemOrder', 'Subscales', 'Reverse', 'Response', 'ResponseLabel', 'ScoredResponse', 'FollowUpPrompt', 'FollowUpText', 'HandRelative', 'AfterBlock', 'SubmittedAt', 'SourceZip', 'Experiment'];
+    const QSCORE_COLUMNS = ['ID', 'Session', 'Group', 'DominantHand', 'LessAffectedHand', 'QuestionnaireID', 'QuestionnaireVersion', 'Score', 'Label', 'Method', 'Value', 'ItemsUsed', 'ItemsExpected', 'AfterBlock', 'SubmittedAt', 'SourceZip', 'Experiment'];
     const QUEST_NEEDED = ['ID', 'LastBlockStart', 'Practice', 'Status', 'QuestionnaireID', 'QuestionnaireVersion', 'ItemID', 'ItemOrder', 'Response'];
 
     async function zipEntries(file) {
@@ -396,6 +396,25 @@ const WebSpheresAnalysis = (() => {
         return group === 'Patient' ? { DominantHand: '', LessAffectedHand: hand } : { DominantHand: hand, LessAffectedHand: '' };
     }
 
+    const experimentOf = (info) => String((info && info.ExperimentID) || '');
+
+    function experimentStops(groups) {
+        const byId = new Map();
+        groups.forEach(({ zips, folder }) => zips.forEach(zip => zip.blocks.forEach(block => {
+            const id = block.info ? experimentOf(block.info) : '';
+            if (!id) return;
+            if (!byId.has(id)) byId.set(id, new Set());
+            byId.get(id).add(folder ? `${zip.name} in ${folder}` : zip.name);
+        })));
+        if (byId.size < 2) return [];
+        const ids = Array.from(byId.keys()).sort(compareText);
+        const part = (id) => {
+            const names = Array.from(byId.get(id)).sort(compareText);
+            return `${id} (${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''})`;
+        };
+        return [`The ZIP files in this experiment folder come from more than one experiment: ${ids.map(part).join('; ')}. Move each ZIP file to the folder of its own experiment, then try again.`];
+    }
+
     function buildRows(block, item, id, sessionNumber, result, where, group) {
         const condition = item.type === 'boost' ? 'BT' : item.type === 'baseline' ? 'NM' : 'unknown';
         const at = block.index;
@@ -414,7 +433,8 @@ const WebSpheresAnalysis = (() => {
                 Hand: hand === 'NA' || hand === '' ? null : hand,
                 Points: integer(row[at.Points]), HitType: hitType,
                 DecisionTime: integer(row[at.DecisionTime]), MovementTime: integer(row[at.TotalMovementTime]),
-                BlockOrder: item.number, Phase: item.phase, Condition: condition, Mode: block.info.Mode || '', Group: group, ...handColumns(block.info, group)
+                BlockOrder: item.number, Phase: item.phase, Condition: condition, Mode: block.info.Mode || '', Group: group, ...handColumns(block.info, group),
+                Experiment: experimentOf(block.info)
             });
         });
         if (unreadable) result.warnings.push(`${where}: ${unreadable === 1 ? '1 value could not be read as a whole number and is' : `${unreadable} values could not be read as whole numbers and are`} recorded as NA.`);
@@ -488,11 +508,12 @@ const WebSpheresAnalysis = (() => {
                     PlannedTrials: toInteger(block.info.TotalTrials === undefined ? '' : block.info.TotalTrials), CompletedTrials: toInteger(block.info.TrialsCompleted === undefined ? '' : block.info.TrialsCompleted),
                     RowsInHandDB: block.table.length, EndReason: block.info.EndReason || '', Plan: block.info.Plan || '', AppVersion: block.info.AppVersion || '',
                     Practice: block.practice ? 'yes' : 'no', KinematicsFiles: block.hasLeft && block.hasRight ? 'both' : block.hasLeft ? 'left only' : block.hasRight ? 'right only' : 'none',
-                    SourceZip: block.zip.name, SourceFolder: block.folder, OtherCopies: block.otherCopies.join('; '), Group: groupLabel, ...handColumns(block.info, groupLabel),
+                    SourceZip: block.zip.name, SourceFolder: block.folder, OtherCopies: block.otherCopies.join('; '), Group: groupLabel, ...handColumns(block.info, groupLabel), Experiment: experimentOf(block.info),
                     source: { file: block.zip.file, entries: block.entries }
                 });
             });
         });
+        result.stops.push(...experimentStops([{ zips: exportsRead }]));
         checkSimilarIds(result.sessions, result);
         checkDominantHands(result, groupLabel);
         buildQuestionnaires(exportsRead, result, includePractice, groupLabel);
@@ -608,7 +629,7 @@ const WebSpheresAnalysis = (() => {
             const info = chosen.place.info;
             const recorded = hands.get(session.id);
             const knownHand = recorded && recorded.size === 1 ? Array.from(recorded)[0] : '';
-            const base = { ID: session.id, Session: session.number, Group: groupLabel, ...handColumns(info, groupLabel) };
+            const base = { ID: session.id, Session: session.number, Group: groupLabel, ...handColumns(info, groupLabel), Experiment: experimentOf(info) };
             const byQuestionnaire = new Map();
             best.file.rows.filter(r => best.status !== 'skipped' || best.file.rows.some(o => o.QuestionnaireID === r.QuestionnaireID && o.QuestionnaireVersion === r.QuestionnaireVersion && o.Response !== '')).forEach(r => {
                 const key = `${r.QuestionnaireID}|${r.QuestionnaireVersion}`;
@@ -713,7 +734,7 @@ const WebSpheresAnalysis = (() => {
                 const share = known ? count.hits / count.total * 100 : null;
                 out.push({
                     ID: row.ID, Session: row.Session, Block: row.Block, BlockType: row.BlockType, BlockNum: row.BlockNum, Target: target,
-                    total_trials: count.total, targeted_hits: known ? count.hits : null, TargetedHand: hand, Proportion: share === null ? null : rValue(share),
+                    total_trials: count.total, targeted_hits: known ? count.hits : null, TargetedHand: hand, Proportion: share === null ? null : rValue(share), Experiment: row.Experiment || '',
                     share, BlockOrder: row.BlockOrder
                 });
             });
@@ -789,7 +810,7 @@ const WebSpheresAnalysis = (() => {
             const fit = first.TargetedHand ? pseFor(points) : { raw: null, pse: null, bounded: null, coef: null };
             return {
                 ID: first.ID, Session: first.Session, Block: first.Block, BlockType: first.BlockType, BlockNum: first.BlockNum, TargetedHand: first.TargetedHand,
-                PSE_raw: fit.raw === null ? null : rValue(fit.raw), PSE: fit.pse === null ? null : rValue(fit.pse), PSE_bounded: fit.bounded,
+                PSE_raw: fit.raw === null ? null : rValue(fit.raw), PSE: fit.pse === null ? null : rValue(fit.pse), PSE_bounded: fit.bounded, Experiment: first.Experiment || '',
                 BlockOrder: first.BlockOrder, coef: fit.coef, points
             };
         });
@@ -813,14 +834,32 @@ const WebSpheresAnalysis = (() => {
         return table.slice(1).map(row => Object.fromEntries(header.map((name, i) => [name, row[i]])));
     }
 
-    function readKinematics(run, group) {
+    function withExperiment(text, blocks) {
+        const lines = String(text || '').split('\n');
+        const table = parseCsv(text || '');
+        const body = lines.filter((line, i) => i > 0 && line.replace(/\r$/, '') !== '');
+        if (!table.length || table.length - 1 !== body.length) return text;
+        const at = table[0].indexOf('block_id');
+        const byBlock = new Map((blocks || []).map(block => [`${block.ID}/s${block.Session}/${block.Block}`, block.Experiment || '']));
+        let row = 0;
+        return lines.map((line, i) => {
+            const end = line.endsWith('\r') ? '\r' : '';
+            const bare = end ? line.slice(0, -1) : line;
+            if (i === 0) return `${bare},Experiment${end}`;
+            if (bare === '') return line;
+            const id = at < 0 ? '' : byBlock.get(table[++row][at]) || '';
+            return `${bare},${id}${end}`;
+        }).join('\n');
+    }
+
+    function readKinematics(run, group, blocks) {
         const file = (name) => (run.files.find(item => item.name === name) || { text: '' }).text;
         const summary = JSON.parse(file('batch_summary.json').replace(/"(?:[^"\\]|\\.)*"|-?\b(?:NaN|Infinity)\b/g, match => (match[0] === '"' ? match : 'null')));
         const unknown = (summary.handedness_not_known || summary.less_affected_hand_not_known || []).slice().sort(compareText);
         return {
             group,
             files: run.files, checksums: run.checksums, versions: run.versions, summary,
-            master: file('kinematics_all_valid_reaches_master.csv'),
+            master: withExperiment(file('kinematics_all_valid_reaches_master.csv'), blocks),
             masterRows: summary.analysis_master_rows,
             errors: readTable(file('processing_errors.csv')),
             incomplete: readTable(file('incomplete_file_triplets.csv')),
@@ -862,10 +901,14 @@ const WebSpheresAnalysis = (() => {
         return { added: addedRows.length, addedRows, changed, missing, examples };
     }
 
+    const addedAtEnd = (oldHeader, columns) => oldHeader.length < columns.length && oldHeader.length > 0 && oldHeader.every((name, i) => name === columns[i]) ? columns.slice(oldHeader.length) : null;
+
     function compareKinematics(oldText, newText) {
         const oldTable = parseCsv(oldText), newTable = parseCsv(newText);
-        if ((oldTable[0] || []).join() !== (newTable[0] || []).join()) return { comparable: false, examples: [] };
-        const header = newTable[0] || [];
+        const newHeader = newTable[0] || [];
+        const newColumns = addedAtEnd(oldTable[0] || [], newHeader) || [];
+        if (!newColumns.length && (oldTable[0] || []).join() !== newHeader.join()) return { comparable: false, examples: [] };
+        const header = newHeader.slice(0, newHeader.length - newColumns.length);
         const blockAt = header.indexOf('block_id'), trialAt = header.indexOf('trial');
         const sameValue = (a, b) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
         const keyOf = (row) => [row[blockAt], row[trialAt]];
@@ -873,7 +916,7 @@ const WebSpheresAnalysis = (() => {
             const names = header.filter((_, i) => !sameValue(row[i], old[i]));
             return names.length ? `${names.join(', ')} changed` : '';
         };
-        return { comparable: true, ...compareRows(oldTable.slice(1), newTable.slice(1), keyOf, keyOf, old => `${old[blockAt]}, trial ${old[trialAt]}`, differences) };
+        return { comparable: true, newColumns, ...compareRows(oldTable.slice(1), newTable.slice(1), keyOf, keyOf, old => `${old[blockAt]}, trial ${old[trialAt]}`, differences) };
     }
 
     function reportText(exportsRead, result, createdIso, kinematics, group) {
@@ -885,6 +928,7 @@ const WebSpheresAnalysis = (() => {
             `Created: ${createdIso}`,
             `Program version: ${VERSION}`,
             `Group: ${result.rows[0] ? result.rows[0].Group : ''}`,
+            `Experiment: ${Array.from(new Set(result.blocks.map(block => block.Experiment).filter(Boolean))).join(', ') || 'not recorded'}`,
             '',
             `Participants: ${new Set(result.sessions.map(s => s.id)).size}`,
             `Sessions: ${result.sessions.length}`,
@@ -982,6 +1026,8 @@ const WebSpheresAnalysis = (() => {
     }
 
     function crossGroupStops(groupName, exportsRead, otherName, otherExports) {
+        const mixed = experimentStops([{ zips: exportsRead, folder: groupName }, { zips: otherExports, folder: otherName }]);
+        const own = experimentStops([{ zips: exportsRead }]);
         const keyOf = (block) => `${block.info.ParticipantID}|${block.info.SessionStartISO}`;
         const usable = (zip) => zip.blocks.filter(block => !block.problem && block.info.SessionStartISO);
         const other = new Map();
@@ -990,12 +1036,14 @@ const WebSpheresAnalysis = (() => {
         exportsRead.forEach(zip => usable(zip).forEach(block => {
             if (other.has(keyOf(block))) stops.add(`${zip.name} in ${groupName} and ${other.get(keyOf(block))} in ${otherName} contain the same session. Remove the ZIP file from the incorrect folder, then try again.`);
         }));
-        return Array.from(stops);
+        return Array.from(stops).concat(own.length ? [] : mixed);
     }
 
     function compareTable(oldText, columns, rows, keyColumns, where, ignore) {
         const table = parseCsv(oldText);
-        if ((table[0] || []).join() !== columns.join()) return { comparable: false, examples: [] };
+        const newColumns = addedAtEnd(table[0] || [], columns) || [];
+        if (!newColumns.length && (table[0] || []).join() !== columns.join()) return { comparable: false, examples: [] };
+        const shared = columns.slice(0, columns.length - newColumns.length);
         const at = (name) => columns.indexOf(name);
         const oldRows = table.slice(1);
         const oldIds = new Set(oldRows.map(old => old[at('ID')]));
@@ -1003,8 +1051,8 @@ const WebSpheresAnalysis = (() => {
             old => keyColumns.map(name => old[at(name)]),
             row => keyColumns.map(name => cellText(row[name])),
             old => where(name => old[at(name)]),
-            (row, old) => columns.filter(name => !(ignore || []).includes(name) && cellText(row[name]) !== old[at(name)]).map(name => `${name} changed from ${old[at(name)]} to ${cellText(row[name])}`).join('; '));
-        return { comparable: true, ...compared, addedParticipants: new Set(rows.map(row => row.ID).filter(id => !oldIds.has(id))).size };
+            (row, old) => shared.filter(name => !(ignore || []).includes(name) && cellText(row[name]) !== old[at(name)]).map(name => `${name} changed from ${old[at(name)]} to ${cellText(row[name])}`).join('; '));
+        return { comparable: true, newColumns, ...compared, addedParticipants: new Set(rows.map(row => row.ID).filter(id => !oldIds.has(id))).size };
     }
 
     function compareMaster(oldText, rows) {

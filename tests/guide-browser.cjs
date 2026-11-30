@@ -2,7 +2,7 @@ const { serve, launch, counter } = require('./harness.cjs');
 const { ok, done } = counter('GUIDE BROWSER');
 
 const BASE = {
-  type: 'state', version: '2.9.2', sessionId: 'g1', phase: 'setup', endReason: '', participantId: '', filePrefix: 'P21_', sessionPrefix: 'P21_', experimenter: '', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'standard', totalTrials: 352, setupLocked: false,
+  type: 'state', version: '2.10.0', sessionId: 'g1', phase: 'setup', endReason: '', participantId: '', filePrefix: 'P21_', sessionPrefix: 'P21_', experimenter: '', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'standard', totalTrials: 352, setupLocked: false,
   calib: { reach: { done: false, hand: '', distance: 0, radius: 0.45 }, height: { done: false, height: 1.2 }, lap: { done: false, home: { x: 0, y: 0.9, z: -0.4 } } },
   recentred: false, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: ''
 };
@@ -56,17 +56,21 @@ const KH = 'Timestamp,HandX\n';
   ok(await openStep() === 1 && (await checks('g1-checks'))[0].startsWith('info:Searching for headset'), 'before connecting: step 1 "Searching for headset…"');
   await connect();
   await setState({ version: '1.9.0' }); await frame(); await tick();
-  ok(await openStep() === 1 && (await checks('g1-checks'))[1] === 'bad:Version mismatch: observer 2.9.2, headset 1.9.0. Force-refresh both pages.', 'version mismatch: red line in step 1, stays on step 1');
-  await setState({ version: '2.9.2' }); await tick();
+  ok(await openStep() === 1 && (await checks('g1-checks'))[1] === 'bad:Version mismatch: observer 2.10.0, headset 1.9.0. Force-refresh both pages.', 'version mismatch: red line in step 1, stays on step 1');
+  await setState({ version: '2.10.0' }); await tick();
   ok(await openStep() === 2 && await isDone(1), 'connected and versions match → step 1 ✓, moves on to step 2 by itself');
 
   console.log('STEP 2 — PARTICIPANT');
   ok(await E(() => document.querySelector('[data-g="dom"][data-v="LEFT"]').classList.contains('on')), 'form prefilled from what the headset reports');
   await click('#g-confirm'); await tick();
-  ok((await text('g2-msg')) === 'Enter the experimenter’s name.' && (await cmds()).length === 0, 'experimenter required, nothing sent');
-  await p.fill('#g-exp', 'Smith, Jo'); await click('#g-confirm'); await tick();
+  ok((await text('g2-msg')) === 'Enter the experiment number, such as 27 or exp027.' && (await cmds()).length === 0, 'experiment required, nothing sent');
+  await p.fill('#g-xp', 'exp 1000'); await click('#g-confirm'); await tick();
+  ok((await text('g2-msg')) === 'Enter the experiment number, such as 27 or exp027.' && (await cmds()).length === 0, 'an experiment number above 999 is refused');
+  await p.fill('#g-xp', 'Exp 27'); await click('#g-confirm'); await tick();
+  ok((await text('g2-msg')) === 'Enter the experimenter’s name.' && (await cmds()).length === 0 && await E(() => document.getElementById('g-xp').value === 'exp027'), 'experimenter required, nothing sent; the experiment is written as exp027');
+  await p.fill('#g-xp', '27'); await p.fill('#g-exp', 'Smith, Jo'); await click('#g-confirm'); await tick();
   ok((await text('g2-msg')) === 'The experimenter’s name cannot contain commas or quotation marks because they would affect the CSV format.' && (await cmds()).length === 0, 'comma in experimenter caught on the laptop');
-  await p.fill('#g-exp', '');
+  await p.fill('#g-xp', '27'); await p.fill('#g-exp', '');
   await click('#g-exp'); await p.keyboard.type('Jo Smith');
   ok(!(await sent()).some(m => m.code) && await E(() => document.getElementById('g-exp').value === 'Jo Smith'), 'typing in the experimenter box stays in the box, spaces included');
   await click('#g-id'); await p.keyboard.type('bad id'); await click('#g-confirm'); await tick();
@@ -84,15 +88,17 @@ const KH = 'Timestamp,HandX\n';
   await click('[data-g="group"][data-v="Control"]');
   await E(() => { window.__refuse = { setExperimenter: 'Setup locked. Unlock first.' }; });
   await click('#g-confirm'); await tick();
-  ok((await text('g2-msg')) === 'Headset refused: Setup locked. Unlock first.' && (await cmds()).join() === 'setDominant:RIGHT,setExperimenter:Jo Smith', 'a refusal is shown and stops the sequence (ID not sent)');
+  ok((await text('g2-msg')) === 'Headset refused: Setup locked. Unlock first.' && (await cmds()).join() === 'setDominant:RIGHT,setExperiment:exp027,setExperimenter:Jo Smith', 'a refusal is shown and stops the sequence (ID not sent)');
+  ok(await E(() => localStorage.getItem('webspheres-experiment') === null), 'the experiment is not remembered until the headset accepts the setup');
   await E(() => { window.__refuse = {}; window.__c.sent.length = 0; });
   await click('#g-confirm'); await tick();
-  ok((await cmds()).join() === 'setDominant:RIGHT,setExperimenter:Jo Smith,setGroup:Control,setParticipant:P21' && (await text('g2-msg')) === 'Received by headset', `Confirm sends hand, condition, mode, then the ID; result shown (${(await cmds()).join()} / "${await text('g2-msg')}")`);
+  ok(await E(() => localStorage.getItem('webspheres-experiment') === 'exp027'), 'the laptop remembers the experiment for the next session');
+  ok((await cmds()).join() === 'setDominant:RIGHT,setExperiment:exp027,setExperimenter:Jo Smith,setGroup:Control,setParticipant:P21' && (await text('g2-msg')) === 'Received by headset', `Confirm sends hand, condition, mode, then the ID; result shown (${(await cmds()).join()} / "${await text('g2-msg')}")`);
   ok(await openStep() === 2, 'stays on step 2 until the headset reports the values back');
-  await setState({ experimenter: 'Jo Smith', participantId: 'P21', dominantHand: 'RIGHT', group: 'Control' }); await tick();
+  await setState({ experimenter: 'Jo Smith', experimentId: 'exp027', participantId: 'P21', dominantHand: 'RIGHT', group: 'Control' }); await tick();
   const c2 = await checks('g2-checks');
   ok(await isDone(2) && await openStep() === 3, 'headset reports the values → step 2 ✓, Block plan opens');
-  ok(c2.join('|') === 'ok:Experimenter: Jo Smith|ok:Participant ID: P21|ok:Group: Controls|ok:Dominant hand: Right', 'reported values listed with ✓');
+  ok(c2.join('|') === 'ok:Experiment: exp027|ok:Experimenter: Jo Smith|ok:Participant ID: P21|ok:Group: Controls|ok:Dominant hand: Right', 'reported values listed with ✓');
 
   console.log('STEP 3 — RUN PLAN');
   await E(() => { window.__c.sent.length = 0; });
@@ -150,13 +156,13 @@ const KH = 'Timestamp,HandX\n';
   ok(await openStep() === 6 && (await allCmds()).includes('cue:ready'), 'step 5: headset cue "ready"');
   await frame(); await tick();
   const req = await checks('g6-required');
-  ok(req.length === 10 && req.every(r => r.startsWith('ok:')), 'all 10 required checks ✓ (' + req.map(r => r.split(':')[1]).join(', ') + ')');
+  ok(req.length === 11 && req.every(r => r.startsWith('ok:')), 'all 11 required checks ✓ (' + req.map(r => r.split(':')[1]).join(', ') + ')');
   ok((await checks('g6-advisory')).every(r => r.startsWith('ok:')) && (await text('g-start')) === 'Start block 1' && await E(() => !document.getElementById('g-start').disabled), 'advisory ✓ → "Start" enabled');
   await frame({ leftValid: false, left: null }); await tick();
   ok((await checks('g6-advisory'))[1] === 'warn:Both hands tracked' && (await text('g-start')) === 'Start block 1 anyway' && await E(() => document.getElementById('g-start').classList.contains('amber') && !document.getElementById('g-start').disabled), 'advisory amber → "Start anyway" still allowed');
   await setState({ version: '9.9.9' }); await tick();
   ok(await E(() => document.getElementById('g-start').disabled), 'version mismatch blocks Start');
-  await setState({ version: '2.9.2', participantId: '' }); await tick();
+  await setState({ version: '2.10.0', participantId: '' }); await tick();
   ok(await E(() => document.getElementById('g-start').disabled) && await openStep() === 2, 'required check failing (no ID) → Start disabled, guide goes back to that step');
   await setState({ participantId: 'P21' }); await frame(); await tick();
   await E(() => { window.__c.sent.length = 0; });

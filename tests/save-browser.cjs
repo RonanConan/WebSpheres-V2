@@ -5,7 +5,7 @@ const { openDownload } = require('./unzip.cjs');
 const { ok, done } = counter('SAVE BROWSER');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-save-'));
-const VERSION = '2.9.2';
+const VERSION = '2.10.0';
 
 async function zipSuite(b) {
   console.log('ZIP WRITER');
@@ -148,7 +148,7 @@ const idbAll = (page, store) => page.evaluate((name) => new Promise((resolve, re
 }), store);
 
 const RUNS = [{ condition: 1, off: false, recal: false }, { condition: 2, off: true, recal: false }, { condition: 1, off: false, recal: false }];
-const STATE = { type: 'state', version: VERSION, sessionId: 'A', group: 'Control', phase: 'between', endReason: 'finished', participantId: 'P1', filePrefix: 'P1_block1_', sessionPrefix: 'P1_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 1000, trialCount: 44, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 3, plan: { mode: 'fmode', home: 'one-box', runs: RUNS }, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], backup: { trials: 1, kinL: 1, kinR: 1, final: false, exportTs: '' }, info: 'Key,Value\nBlock,1\n' };
+const STATE = { type: 'state', version: VERSION, sessionId: 'A', group: 'Control', phase: 'between', endReason: 'finished', participantId: 'P1', filePrefix: 'P1_block1_', sessionPrefix: 'P1_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 1000, trialCount: 44, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 3, plan: { mode: 'fmode', home: 'one-box', runs: RUNS }, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], backup: { trials: 1, kinL: 1, kinR: 1, final: false, exportTs: '' }, info: 'Key,Value\nBlock,1\n' };
 
 async function laptopSuite(b) {
   const { ctx, o, load } = await observer(b);
@@ -322,8 +322,8 @@ async function laptopSuite(b) {
   await R(() => document.getElementById('g-resume-go').click());
   await sleep(200);
   const sent = await rcmds();
-  ok(sent.map(m => m.name).join() === 'setDominant,setExperimenter,setGroup,setParticipant,setMode,setHomeMode,setCondition,setPlan,resumeAt', 'Continue restores setup, then resumes');
-  ok(sent[0].value === 'RIGHT' && sent[1].value === 'Jo' && sent[2].value === 'Control' && sent[3].value === 'P1' && sent[6].value === 2 && sent[7].value.runs.length === 3 && sent[8].value === 2, 'with the right values');
+  ok(sent.map(m => m.name).join() === 'setDominant,setExperimenter,setExperiment,setGroup,setParticipant,setMode,setHomeMode,setCondition,setPlan,resumeAt', 'Continue restores setup, including the experiment, then resumes');
+  ok(sent[0].value === 'RIGHT' && sent[1].value === 'Jo' && sent[2].value === 'exp027' && sent[3].value === 'Control' && sent[4].value === 'P1' && sent[7].value === 2 && sent[8].value.runs.length === 3 && sent[9].value === 2, 'with the right values');
   ok(await R(() => document.getElementById('g-resume').hidden), 'choice cleared');
   const BACK = Object.assign({}, STATE, { sessionId: 'B', phase: 'setup', run: 2, condition: 2, filePrefix: 'P1_block2_', trialCount: 0, sessionMs: 0, info: 'Key,Value\nBlock,2\n', recentred: false, backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' } });
   await rem(BACK);

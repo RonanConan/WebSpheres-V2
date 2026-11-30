@@ -1,4 +1,4 @@
-const APP_VERSION = '2.9.2';
+const APP_VERSION = '2.10.0';
 
 AFRAME.registerComponent('spectator-manager', {
     init: function () {
@@ -305,6 +305,7 @@ AFRAME.registerComponent('spectator-manager', {
             endReason: sm?.endReason ?? '',
             participantId: dataM?.participantId ?? '',
             experimenter: dataM?.experimenter ?? '',
+            experimentId: dataM?.experimentId ?? '',
             group: dataM?.group ?? '',
             homeMode: sm?.homeMode ?? 'one-box',
             dominantHand: scoreM?.dominantHand ?? 'RIGHT',

@@ -14,6 +14,7 @@ AFRAME.registerComponent('data-manager', {
         this.recentreCount = 0;
         this.participantId = '';
         this.experimenter = '';
+        this.experimentId = '';
         this.group = '';
         this.sessionEndTime = 0;
         this.lastExportTimestamp = '';
@@ -219,7 +220,8 @@ AFRAME.registerComponent('data-manager', {
             ['RecalibratedBefore', this.recalibratedBefore.join(';')],
             ['XRMode', this.xrModes.join(';')],
             ['Group', this.group],
-            ...(this.practice ? [['Practice', 1]] : [])
+            ...(this.practice ? [['Practice', 1]] : []),
+            ['ExperimentID', this.experimentId]
         ];
         return 'Key,Value\n' + rows.map(([k, v]) => `${k},${v}\n`).join('');
     },

@@ -137,7 +137,7 @@ async function syncSuite(b) {
   await o.evaluate(() => { const P = window.__peers.at(-1); P.serverOpen(); const c = P.conns.at(-1); window.__c = c; c.open = true; c.emit('open'); });
   const O = (fn, arg) => o.evaluate(fn, arg);
   const emit = (m) => O((d) => window.__c.emit('data', JSON.stringify(d)), m);
-  const BASE = { type: 'state', version: '2.9.2', sessionId: 'A', phase: 'between', participantId: 'P1', filePrefix: 'P1_block2_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 1, recentreCount: 0, pauses: 0, plannedRuns: 3, plan: { runs: [{ condition: 1, off: false, recal: false }, { condition: 2, off: false, recal: false }, { condition: 1, off: false, recal: false }] }, betweenMs: 0, betweenRecentres: 0, recalibrated: [], info: 'Key,Value\n' };
+  const BASE = { type: 'state', version: '2.10.0', sessionId: 'A', phase: 'between', participantId: 'P1', filePrefix: 'P1_block2_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 1, recentreCount: 0, pauses: 0, plannedRuns: 3, plan: { runs: [{ condition: 1, off: false, recal: false }, { condition: 2, off: false, recal: false }, { condition: 1, off: false, recal: false }] }, betweenMs: 0, betweenRecentres: 0, recalibrated: [], info: 'Key,Value\n' };
   const stateRun2 = Object.assign({}, BASE, { run: 2, backup: { trials: 1, kinL: 1, kinR: 1, final: false, exportTs: '' }, completedRuns: [{ run: 1, prefix: 'P1_block1_', trials: 2, kinL: 1, kinR: 1, info: 'Key,Value\nBlock,1\n', ms: 1000, recentres: 1, pauses: 0 }] });
   const rows = (run, file, from, lines) => emit({ type: 'rows', run, file, from, header: 'H\n', lines });
   const bk = () => O(() => { const k = window.__obs.backup; return { run: k.run, archived: k.archive.length, t: k.trials.length, l: k.kinL.length, r: k.kinR.length }; });
@@ -194,7 +194,7 @@ async function offlineSuite(b) {
   });
   const O = (fn, arg) => o.evaluate(fn, arg);
   const runs = [{ condition: 1, off: true, recal: false }, { condition: 2, off: false, recal: false }];
-  const STATE = { type: 'state', version: '2.9.2', sessionId: 'A', phase: 'between', participantId: 'P1', filePrefix: 'P1_block1_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 44, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 2, plan: { mode: 'fmode', home: 'one-box', runs }, inVR: true, closing: false, betweenMs: 0, betweenRecentres: 1, recalibrated: [], completedRuns: [], backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: '' };
+  const STATE = { type: 'state', version: '2.10.0', sessionId: 'A', phase: 'between', participantId: 'P1', filePrefix: 'P1_block1_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'LEFT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 44, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 2, plan: { mode: 'fmode', home: 'one-box', runs }, inVR: true, closing: false, betweenMs: 0, betweenRecentres: 1, recalibrated: [], completedRuns: [], backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: '' };
   const emit = (m) => O((d) => window.__c.emit('data', JSON.stringify(d)), m);
   const cmds = () => O(() => window.__c.sent.map(x => JSON.parse(x)).filter(m => m.type === 'cmd' && m.name !== 'cue'));
   const dirty = () => O(() => window.__obs.guide.planDirty);
@@ -301,10 +301,10 @@ async function guidedSuite(b) {
   console.log('GUIDED: RUN PLAN STEP');
   await waitStep(2);
   ok(!(await shown('[data-g="cond"]')) && !(await shown('[data-g="mode"]')), 'Participant step no longer has condition or mode');
-  await o.fill('#g-exp', 'Jo Smith'); await o.fill('#g-id', 'G06');
-  await o.fill('#g-exp', 'Jo "JJ" Smith'); await o.click('#g-confirm');
+  await o.fill('#g-xp', '27'); await o.fill('#g-exp', 'Jo Smith'); await o.fill('#g-id', 'G06');
+  await o.fill('#g-xp', '27'); await o.fill('#g-exp', 'Jo "JJ" Smith'); await o.click('#g-confirm');
   ok((await text('g2-msg')).includes('cannot contain commas or quotation marks'), 'experimenter with quotes caught on the laptop');
-  await o.fill('#g-exp', 'Jo Smith');
+  await o.fill('#g-xp', '27'); await o.fill('#g-exp', 'Jo Smith');
   await o.click('[data-g="group"][data-v="Control"]');
   await o.click('[data-g="dom"][data-v="RIGHT"]');
   await o.click('#g-confirm');
@@ -512,7 +512,7 @@ async function customSuite(b) {
   const O = (fn, arg) => o.evaluate(fn, arg);
   const text = (id) => O((x) => document.getElementById(x).textContent, id);
   const version = fs.readFileSync(path.join(__dirname, '..', 'observer.html'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-  const STATE = { type: 'state', version, sessionId: 'A', phase: 'setup', endReason: '', participantId: 'P1', filePrefix: 'P1_', sessionPrefix: 'P1_', experimenter: 'Jo', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 1, plan: null, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: '' };
+  const STATE = { type: 'state', version, sessionId: 'A', phase: 'setup', endReason: '', participantId: 'P1', filePrefix: 'P1_', sessionPrefix: 'P1_', experimenter: 'Jo', experimentId: 'exp027', homeMode: 'one-box', dominantHand: 'RIGHT', condition: 1, mode: 'fmode', totalTrials: 44, setupLocked: false, calib: null, recentred: true, cue: null, sessionMs: 0, trialCount: 0, recentreCount: 0, pauses: 0, run: 1, plannedRuns: 1, plan: null, inVR: true, closing: false, saving: false, headsetCopyRun: 0, betweenMs: 0, betweenRecentres: 0, recalibrated: [], completedRuns: [], noteMarks: [], notesCsv: '', backup: { trials: 0, kinL: 0, kinR: 0, final: false, exportTs: '' }, info: '' };
   await O((d) => window.__c.emit('data', JSON.stringify(d)), STATE);
   await sleep(350);
   const btn = await O(() => { const b = document.getElementById('plan-custom'); const presets = document.querySelector('[data-plan-mode]').closest('.opts').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { text: b.textContent, below: r.top >= presets.bottom, sameColumn: Math.abs(r.left - presets.left) < 2, smaller: r.height < presets.height, dashed: getComputedStyle(b).borderStyle, note: b.nextElementSibling.textContent }; });

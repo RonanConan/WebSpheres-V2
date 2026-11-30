@@ -2,7 +2,7 @@ const WebSpheresQuestionnaires = (() => {
     const FORMAT = 1;
     const TYPES = ['scale', 'choice-followup'];
     const METHODS = ['mean', 'sum', 'sum-from-min'];
-    const COLUMNS = ['ID', 'SessionID', 'LastBlockStart', 'Practice', 'AppVersion', 'AfterBlock', 'Status', 'QuestionnaireID', 'QuestionnaireVersion', 'QOrder', 'ItemID', 'ItemOrder', 'Response', 'ResponseLabel', 'FollowUpPrompt', 'FollowUpText', 'ScaleMin', 'ScaleMax', 'Reverse', 'Subscales', 'AnsweredAt', 'SubmittedAt'];
+    const COLUMNS = ['ID', 'SessionID', 'LastBlockStart', 'Practice', 'AppVersion', 'AfterBlock', 'Status', 'QuestionnaireID', 'QuestionnaireVersion', 'QOrder', 'ItemID', 'ItemOrder', 'Response', 'ResponseLabel', 'FollowUpPrompt', 'FollowUpText', 'ScaleMin', 'ScaleMax', 'Reverse', 'Subscales', 'AnsweredAt', 'SubmittedAt', 'ExperimentID'];
     const FILE = /^(.*?)questionnaire-(\d{4}-\d{2}-\d{2}T[\d-]+)\.csv$/;
     const DEFINITIONS_FILE = /^(.*?)questionnaire-definitions-(\d{4}-\d{2}-\d{2}T[\d-]+)\.json$/;
 
@@ -123,7 +123,7 @@ const WebSpheresQuestionnaires = (() => {
         const m = meta || {};
         const base = {
             ID: m.id || '', SessionID: m.sessionId || '', LastBlockStart: m.lastBlockStart || '', Practice: m.practice ? 1 : 0,
-            AppVersion: m.appVersion || '', AfterBlock: m.afterBlock === undefined ? '' : m.afterBlock, Status: m.status || '', SubmittedAt: m.submittedAt || ''
+            AppVersion: m.appVersion || '', AfterBlock: m.afterBlock === undefined ? '' : m.afterBlock, Status: m.status || '', SubmittedAt: m.submittedAt || '', ExperimentID: m.experimentId || ''
         };
         const rows = [];
         defs.forEach((def, qi) => {

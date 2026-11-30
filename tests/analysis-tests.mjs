@@ -143,7 +143,7 @@ console.log('TRIAL VALUES');
     ok(rows[2].Hand === 'LEFT' && rows[2].HitType === 'critical', 'hand and hit type are tidied as in pt_pipeline.R');
     ok(rows[0].MovementTime === 801 && rows[0].DecisionTime === 401, 'MovementTime is the game TotalMovementTime');
     const csv = A.toCsv(A.COLUMNS, rows).split('\n');
-    ok(csv[0] === '"ID","Session","Block","BlockType","BlockNum","Trial","Target","Hand","Points","HitType","DecisionTime","MovementTime","BlockOrder","Phase","Condition","Mode","Group","DominantHand","LessAffectedHand"', 'handDB columns are in the agreed order');
+    ok(csv[0] === '"ID","Session","Block","BlockType","BlockNum","Trial","Target","Hand","Points","HitType","DecisionTime","MovementTime","BlockOrder","Phase","Condition","Mode","Group","DominantHand","LessAffectedHand","Experiment"', 'handDB columns are in the agreed order');
     ok(csv[1].startsWith('"301",1,"baseline-1","baseline",1,1,1,"RIGHT",5,"normal",401,801,1,"no-boost","NM","standard"'), 'a CSV row is written as expected');
     ok(csv[2].includes(',NA,0,"skip",'), 'a missing hand is written as NA without quotes');
 }
@@ -329,7 +329,8 @@ console.log('HANDEDNESS');
 {
     const r = A.build([await zipOf('a.zip', planBlocks('920', ['N'], 3, '10', { info: { DominantHand: 'left' } }))]);
     ok(r.rows.every(x => x.DominantHand === 'LEFT') && r.blocks[0].DominantHand === 'LEFT', 'the recorded dominant hand is on every row and block');
-    ok(A.COLUMNS.at(-1) === 'LessAffectedHand' && A.BLOCK_COLUMNS.at(-1) === 'LessAffectedHand' && A.COLUMNS.at(-2) === 'DominantHand', 'the new columns are added at the end');
+    ok(A.COLUMNS.at(-2) === 'LessAffectedHand' && A.BLOCK_COLUMNS.at(-2) === 'LessAffectedHand' && A.COLUMNS.at(-3) === 'DominantHand', 'the hand columns follow the earlier columns');
+    ok([A.COLUMNS, A.BLOCK_COLUMNS, A.PROP_COLUMNS, A.PSE_COLUMNS, A.QUEST_COLUMNS, A.QSCORE_COLUMNS].every(columns => columns.at(-1) === 'Experiment'), 'the Experiment column is added at the end of every master');
     const patient = A.build([await zipOf('a.zip', planBlocks('924', ['N'], 3, '10', { info: { DominantHand: 'LEFT', Group: 'Patient' } }))], { group: 'patients' });
     ok(patient.rows.every(x => x.LessAffectedHand === 'LEFT' && x.DominantHand === '') && patient.blocks[0].LessAffectedHand === 'LEFT' && patient.blocks[0].DominantHand === '', 'for patients the recorded hand is the less affected hand, not the dominant hand');
     const control = A.build([await zipOf('a.zip', planBlocks('925', ['N'], 3, '10', { info: { DominantHand: 'LEFT', Group: 'Control' } }))], { group: 'controls' });
@@ -404,7 +405,7 @@ console.log('KINEMATICS INPUT AND OUTPUT');
     ok(patientProblems.length === 3 && patientProblems[2] === 'Participant 2: the less affected hand is not known, so the less affected and more affected hand columns are blank.' && !patientProblems.some(p => p.includes('handedness')), 'a patient with no known less affected hand is listed in the patient wording');
     const result = A.build([whole], { group: 'patients' });
     const out = A.outputFiles([whole], result, '2026-11-10T00:00:00Z', 'patients', false, k);
-    ok(same(out.slice(0, 2).map(f => f.path), ['handDB_patients.csv', 'kinematicsDB_patients.csv']) && out[1].parts[0] === 'block_id,trial\nA,1\n', 'the two masters are saved first');
+    ok(same(out.slice(0, 2).map(f => f.path), ['handDB_patients.csv', 'kinematicsDB_patients.csv']) && out[1].parts[0] === 'block_id,trial,Experiment\nA,1,\n', 'the two masters are saved first');
     ok(out.filter(f => f.folder === 'kinematics_details').length === 5 && !out.some(f => f.path === 'kinematics_all_valid_reaches_master.csv'), 'the supporting files go in their own folder');
     ok(out.find(f => f.path === 'report_patients.txt').parts[0].includes('Trials that passed the quality checks: 1'), 'the report includes the kinematics');
     const alone = A.outputFiles([whole], result, '2026-11-10T00:00:00Z', 'patients', false);
@@ -437,11 +438,38 @@ console.log('PROPORTIONS AND PSE');
     const tables = A.pseTables(recorded);
     ok(tables.targeted['950'] === 'RIGHT' && tables.proportions.every(row => row.TargetedHand === 'RIGHT'), 'the targeted hand is the other hand from the one recorded');
     const csv = A.toCsv(A.PSE_COLUMNS, tables.pse);
-    ok(csv.split('\n')[0] === '"ID","Session","Block","BlockType","BlockNum","TargetedHand","PSE_raw","PSE","PSE_bounded"' && /,(TRUE|FALSE|NA)\n$/.test(csv), 'the PSE master has the R columns, with Session for Week');
+    ok(csv.split('\n')[0] === '"ID","Session","Block","BlockType","BlockNum","TargetedHand","PSE_raw","PSE","PSE_bounded","Experiment"' && /,(TRUE|FALSE|NA),""\n$/.test(csv), 'the PSE master has the R columns, with Session for Week, then Experiment');
     ok(A.comparePse(csv, tables.pse).changed === 0 && A.comparePse(csv, tables.pse).added === 0 && A.compareProportions(A.toCsv(A.PROP_COLUMNS, tables.proportions), tables.proportions).changed === 0, 'an unchanged PSE master and proportions master compare as unchanged');
     const grown = A.pseTables(A.build([await zipOf('a.zip', planBlocks('950', ['N'], 11, '10', { info: { DominantHand: 'LEFT' } })), await zipOf('b.zip', planBlocks('951', ['N', 'B'], 11, '11'))], { group: 'controls' }));
     const added = A.comparePse(csv, grown.pse);
     ok(added.added === 2 && added.addedRows.every(row => row.ID === '951'), 'the blocks added in this run are found');
+}
+
+console.log('EXPERIMENT');
+{
+    const tagged = A.build([await zipOf('x.zip', planBlocks('960', ['N', 'B'], 3, '10', { info: { ExperimentID: 'exp027' } }))], { group: 'controls' });
+    const tables = A.pseTables(tagged);
+    ok(!tagged.stops.length && tagged.rows.every(row => row.Experiment === 'exp027') && tagged.blocks.every(block => block.Experiment === 'exp027') && tables.proportions.every(row => row.Experiment === 'exp027') && tables.pse.every(row => row.Experiment === 'exp027'), 'the experiment ID is on every handDB, block, proportions and PSE row');
+    ok(A.reportText([], tagged, 'x', null, 'controls').includes('Experiment: exp027'), 'the report names the experiment');
+    const older = await zipOf('old.zip', planBlocks('961', ['N'], 3, '11'));
+    const mixedBlank = A.build([await zipOf('x.zip', planBlocks('960', ['N'], 3, '10', { info: { ExperimentID: 'exp027' } })), older]);
+    ok(!mixedBlank.stops.length && mixedBlank.rows.some(row => row.ID === '961' && row.Experiment === ''), 'sessions recorded before the experiment ID existed are kept, with a blank Experiment');
+    const other = await zipOf('y.zip', planBlocks('962', ['N'], 3, '12', { info: { ExperimentID: 'exp026' } }));
+    const mixed = A.build([await zipOf('x.zip', planBlocks('960', ['N'], 3, '10', { info: { ExperimentID: 'exp027' } })), other]);
+    ok(mixed.stops.some(t => t.includes('come from more than one experiment: exp026 (y.zip); exp027 (x.zip)')), 'ZIP files from two experiments stop the run');
+    const here = [await zipOf('x.zip', planBlocks('960', ['N'], 3, '10', { info: { ExperimentID: 'exp027' } }))];
+    ok(A.crossGroupStops('controls', here, 'patients', [other]).some(t => t.includes('exp026 (y.zip in patients); exp027 (x.zip in controls)')) && !A.crossGroupStops('controls', here, 'patients', [older]).length, 'the other group is checked too');
+    const oldMaster = A.toCsv(A.COLUMNS.slice(0, -1), tagged.rows);
+    const grown = A.compareMaster(oldMaster, tagged.rows);
+    ok(grown.comparable && grown.changed === 0 && grown.missing === 0 && grown.newColumns.join() === 'Experiment', 'a master without the Experiment column is compared on its own columns');
+    const kin = A.compareKinematics('block_id,trial\nA,1\n', 'block_id,trial,Experiment\nA,1,exp027\n');
+    ok(kin.comparable && kin.changed === 0 && kin.newColumns.join() === 'Experiment', 'a kinematics master without the Experiment column is compared on its own columns');
+    const run = { checksums: {}, versions: {}, files: [
+        { name: 'batch_summary.json', text: '{"analysis_master_rows":2}' },
+        { name: 'kinematics_all_valid_reaches_master.csv', text: 'block_id,trial,note\r\n960/s1/baseline-1,1,"a,b"\r\n961/s1/baseline-1,2,x\r\n' }
+    ] };
+    const blocks = [{ ID: '960', Session: 1, Block: 'baseline-1', Experiment: 'exp027' }, { ID: '961', Session: 1, Block: 'baseline-1', Experiment: '' }];
+    ok(A.readKinematics(run, 'controls', blocks).master === 'block_id,trial,note,Experiment\r\n960/s1/baseline-1,1,"a,b",exp027\r\n961/s1/baseline-1,2,x,\r\n', 'the kinematics master gets the Experiment column without changing the script output');
 }
 
 console.log('QUESTIONNAIRES');
@@ -462,7 +490,7 @@ console.log('QUESTIONNAIRES');
     const questFiles = (id, lastStart, status, a, opts) => {
         const o = opts || {};
         const prefix = `${o.practice ? 'PRACTICE_' : ''}${id}_`;
-        const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: !!o.practice, appVersion: '2.9.2', afterBlock: o.afterBlock || 2, status, submittedAt: o.submittedAt || '2026-11-12T11:00:00.000Z' };
+        const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: !!o.practice, appVersion: '2.10.0', afterBlock: o.afterBlock || 2, status, submittedAt: o.submittedAt || '2026-11-12T11:00:00.000Z' };
         return [{ path: `questionnaires/${prefix}questionnaire-${STAMP}.csv`, parts: [Qc.toCsv(Qc.COLUMNS, Qc.rawRows(defs, a || {}, meta))] }]
             .concat(o.noDefs ? [] : [{ path: `questionnaires/${prefix}questionnaire-definitions-${STAMP}.json`, parts: [JSON.stringify(Qc.snapshot(o.defs || defs))] }]);
     };
@@ -528,7 +556,7 @@ console.log('QUESTIONNAIRES');
 
     const zeroBlocks = blocks('211', '17');
     const zeroStart = zeroBlocks[1].start;
-    const zeroInfo = info({ ParticipantID: '211', AppVersion: '2.9.2', SessionStartISO: zeroStart, SessionEndISO: zeroStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
+    const zeroInfo = info({ ParticipantID: '211', AppVersion: '2.10.0', SessionStartISO: zeroStart, SessionEndISO: zeroStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
     const zeroZip = await zipOf('211-final.zip', zeroBlocks.slice(0, 1), [
         { path: `block2/211_block2_session-info-${STAMP}.csv`, parts: [zeroInfo] },
         { path: `block2/211_block2_kinematics-LEFT-${STAMP}.csv`, parts: [KIN] },
@@ -575,7 +603,7 @@ console.log('QUESTIONNAIRES');
 
     const zeroSplitBlocks = blocks('221', '25');
     const zeroSplitStart = zeroSplitBlocks[1].start;
-    const zeroSplitInfo = info({ ParticipantID: '221', AppVersion: '2.9.2', SessionStartISO: zeroSplitStart, SessionEndISO: zeroSplitStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
+    const zeroSplitInfo = info({ ParticipantID: '221', AppVersion: '2.10.0', SessionStartISO: zeroSplitStart, SessionEndISO: zeroSplitStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
     const zeroData = await zipOf('221.zip', zeroSplitBlocks.slice(0, 1), [{ path: `block2/221_block2_session-info-${STAMP}.csv`, parts: [zeroSplitInfo] }]);
     const zeroAnswers = await zipOf('221-questionnaires.zip', [], questFiles('221', zeroSplitStart, 'submitted', answers()));
     const zeroSplit = A.build([zeroData, zeroAnswers]);
