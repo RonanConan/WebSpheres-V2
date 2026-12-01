@@ -4,7 +4,7 @@ const { openDownload, readZip } = require('./unzip.cjs');
 const { ok, done } = counter('CHARTS BROWSER');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-charts-'));
-const VERSION = '2.10.0';
+const VERSION = '2.10.1';
 const kin = (t, x, z, o) => {
   const a = Object.assign({ target: true, valid: 1, rec: 0, hx: 0, hz: -0.4, y: 1 }, o);
   return `${t},${x},${a.y},${z},${a.hx},0.9,${a.hz},${a.target ? '0.1,1.2,-0.5' : ',,'},${a.valid},0,0,0,0,0,0,1,0,1.2,0,0,0,0,1,${a.rec}\n`;
@@ -50,7 +50,7 @@ async function numbersSuite(b) {
   ok(result.mark.n === 7 && Math.round(result.mark.x) === 10 && Math.round(result.mark.f) === 10, 'target numbered from its angle (' + result.mark.n + ')');
   ok(JSON.stringify(result.sets) === '[[1,22]]', 'only full sets of 22 trials: 27 trials gives one set');
   ok(result.setCount === 1, 'over-time area has one value per full set');
-  ok(result.handUse[0][0] === 55 && result.handUse[0][1] === 20, 'dominant right: 11 of 20 hits non-dominant = 55%, skips excluded');
+  ok(result.handUse[0][0] === 45 && result.handUse[0][1] === 20, 'dominant right: 9 of 20 hits dominant = 45%, skips excluded');
   ok(result.choice[0].L === 11 && result.choice[0].R === 0 && result.choice[1].R === 9 && result.choice[2].L === 5, 'hand choice counts per target, skips excluded');
   ok(result.times[0].decision === 100 && result.times[0].total === 500 && result.times[1].decision === 200, 'median times per target, zero decision times excluded');
   ok(result.times[0].movement === 400 && result.times[1].movement === 400, 'movement time is total minus decision, per trial');
@@ -110,7 +110,7 @@ async function axesSuite(b) {
     const base = { session: 'P1', dominant: 'Right', dominantCode: 'RIGHT', homeHalf: 0.4 };
     const one = Object.assign({ runs: [block(rows)] }, base);
     const two = Object.assign({ runs: [block(spiky)] }, base);
-    const uses = Array.from({ length: 22 }, (_, i) => `${i + 1},${i * 1000},${(i % 11) + 1},${i < 4 ? 'LEFT' : 'RIGHT'},2,normal,400,900,0,P1,1\n`);
+    const uses = Array.from({ length: 22 }, (_, i) => `${i + 1},${i * 1000},${(i % 11) + 1},${i < 4 ? 'RIGHT' : 'LEFT'},2,normal,400,900,0,P1,1\n`);
     const quality = { ms: 600000, lines: [{ label: 'Left-hand tracking', kinds: ['ok', 'warn'], tips: ['a', 'b'], summary: '99%' }] };
     const report = (text) => ({ facts: [['Duration', '10:00'], ['Notes', '2']], notes: [{ time: 136953, trial: 7, text: 'Spoke to participant', estimated: false }, { time: 172438, trial: 9, text, estimated: true }], recentres: [300000], recentreCount: 1 });
     const timeline = (text) => Object.assign({ runs: [block(rows, { quality, report: report(text) })] }, base);
@@ -331,7 +331,7 @@ async function panelSuite(b) {
     CanvasRenderingContext2D.prototype.fillText = real;
     return out;
   });
-  const axes = { workspaceMap: ['Left–right of home centre (cm)', 'Forward of home (cm)', 'Height above home (cm)'], workspaceTime: ['Area (cm²)', 'Trial number (across the session)'], handChoice: ['Share of hits (%)', 'Target (1 = far left, 11 = far right)'], handUse: ['Non-dominant hand (% of hits)', 'Trial number (across the session)'], times: ['Time (ms)', 'Target (1 = far left, 11 = far right)'], quality: ['Time in block (min:s)'] };
+  const axes = { workspaceMap: ['Left–right of home centre (cm)', 'Forward of home (cm)', 'Height above home (cm)'], workspaceTime: ['Area (cm²)', 'Trial number (across the session)'], handChoice: ['Share of hits (%)', 'Target (1 = far left, 11 = far right)'], handUse: ['Dominant hand (% of hits)', 'Trial number (across the session)'], times: ['Time (ms)', 'Target (1 = far left, 11 = far right)'], quality: ['Time in block (min:s)'] };
   Object.entries(axes).forEach(([id, want]) => ok(want.every(w => written[id].includes(w)), `${id}: axes titled`));
   const patientWords = await O(() => {
     const seen = [], real = CanvasRenderingContext2D.prototype.fillText;
@@ -341,7 +341,7 @@ async function panelSuite(b) {
     CanvasRenderingContext2D.prototype.fillText = real;
     return seen.join(' ');
   });
-  ok(patientWords.includes('Less affected hand: Right') && patientWords.includes('more affected hand') && !/dominant/i.test(patientWords), `patient charts use the affected-hand wording${patientWords.includes('THREW') ? ' ' + patientWords.slice(0, 200) : ''}`);
+  ok(patientWords.includes('Less affected hand: Right') && patientWords.includes('Percentage of hits made with the less affected hand') && patientWords.includes('Less affected hand (% of hits)') && !/dominant/i.test(patientWords), `patient charts use the affected-hand wording${patientWords.includes('THREW') ? ' ' + patientWords.slice(0, 200) : ''}`);
   ok(Object.values(written).flat().every(s => !/ball/i.test(s)), 'no specialist wording on any figure');
   ok(Object.values(written).flat().every(s => !s.includes('·')), 'no middle dots on any figure');
   ok(!written.quality.includes('Within limits') && written.times.includes('Movement time') && written.handChoice.includes('Hits'), 'legends and hit counts present; no limits legend on the timeline');

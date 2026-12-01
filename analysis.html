@@ -90,6 +90,19 @@
         .pse-figure figcaption { font-weight: 700; margin-bottom: 0.4rem; }
         .pse-svg svg { display: block; width: 100%; height: auto; background: white; }
         .pse-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; }
+        #stats { margin-top: 1.2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+        #stats h3 { margin: 1.2rem 0 0.4rem; font-size: 1rem; }
+        #stats h4 { margin: 1rem 0 0.3rem; font-size: 0.95rem; color: var(--muted); }
+        #stats-how { margin-top: 0.6rem; }
+        #stats-how summary { cursor: pointer; font-weight: 600; }
+        #stats-rules, #stats-left-list { margin: 0.4rem 0 0; padding: 0 0 0 1.2rem; }
+        #stats-rules li, #stats-left-list li { padding: 0.15rem 0; }
+        #stats-left h3 { color: var(--warn); }
+        .stats-set { margin-top: 1.4rem; }
+        .stats-set > h3 { font-size: 1.05rem; }
+        .stats-note { margin: 0.3rem 0; }
+        table.stats-table td:nth-child(n+2), table.stats-table th:nth-child(n+2) { text-align: right; }
+        .stats-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; margin-top: 0.8rem; }
     </style>
 </head>
 <body>
@@ -199,15 +212,39 @@
                     </div>
                 </section>
                 <section class="step" data-step="9">
-                    <button class="step-head" data-open="9"><span class="step-mark">9</span><span class="step-title">Send to GitHub</span><span class="step-val"></span></button>
+                    <button class="step-head" data-open="9"><span class="step-mark">9</span><span class="step-title">Statistics (optional)</span><span class="step-val"></span></button>
+                    <div class="step-body">
+                        <p class="say">Do you want to run the statistics?</p>
+                        <p class="g-note">Three analyses compare each participant's no-boost and boost blocks, using every participant in the masters. You can skip this step.</p>
+                        <div class="opts"><button data-stats="yes">Yes</button><button data-stats="no">No</button></div>
+                        <p class="g-msg bad" id="g9-missing" hidden>The statistics program did not load, so only No is available. Check that analysis-stats.js is in the WebSpheres folder, then reload the page.</p>
+                        <div id="g9-order" hidden>
+                            <p class="g-note">The participants did the blocks in different orders. How should block order be handled?</p>
+                            <div class="opts"><button data-order="factor">As a factor</button><button data-order="split">Split by order</button><button data-order="ignore">Ignore order</button></div>
+                            <p class="g-note" id="g9-order-note"></p>
+                        </div>
+                        <p class="path" id="g9-path" hidden></p>
+                        <p class="g-note" id="g9-save-note" hidden>Saving moves earlier statistics files that this save does not replace to the history folder. Other files in the stats folder are left alone.</p>
+                        <div class="g-actions"><button class="g-primary" id="g9-save" hidden>Save the statistics</button></div>
+                        <p class="g-msg" id="g9-msg" role="status"></p>
+                        <div id="g9-old" hidden>
+                            <p class="g-note" id="g9-old-note"></p>
+                            <div class="g-actions"><button id="g9-move" class="wide">Move the earlier statistics to history</button></div>
+                            <label class="g-tick" id="g9-keep"><input type="checkbox"><span>Keep the earlier statistics as they are, although they may not match these masters.</span></label>
+                        </div>
+                        <div class="g-actions"><button class="g-primary" data-next="9">Next</button></div>
+                    </div>
+                </section>
+                <section class="step" data-step="10">
+                    <button class="step-head" data-open="10"><span class="step-mark">10</span><span class="step-title">Send to GitHub</span><span class="step-val"></span></button>
                     <div class="step-body">
                         <p class="say">Finish in GitHub Desktop.</p>
                         <label class="g-tick"><input type="checkbox"><span>I checked the list of changed files in GitHub Desktop.</span></label>
                         <label class="g-tick"><input type="checkbox"><span>I wrote a short summary and selected Commit.</span></label>
                         <label class="g-tick"><input type="checkbox"><span>I selected Push origin.</span></label>
-                        <div class="g-actions"><button class="g-primary" data-next="9">Finish</button></div>
-                        <p class="g-msg ok" id="g9-msg" role="status"></p>
-                        <div class="g-actions" id="g9-again" hidden><button id="g9-restart">Start another analysis</button></div>
+                        <div class="g-actions"><button class="g-primary" data-next="10">Finish</button></div>
+                        <p class="g-msg ok" id="g10-msg" role="status"></p>
+                        <div class="g-actions" id="g10-again" hidden><button id="g10-restart">Start another analysis</button></div>
                     </div>
                 </section>
             </div>
@@ -221,6 +258,19 @@
                 <section id="summary">
                     <p id="totals"></p>
                     <p id="comparison"></p>
+                </section>
+                <section id="stats" hidden>
+                    <h2>Statistics</h2>
+                    <p id="stats-orders"></p>
+                    <details id="stats-how" open>
+                        <summary>How these results were made</summary>
+                        <ul id="stats-rules"></ul>
+                    </details>
+                    <div id="stats-left" hidden>
+                        <h3>Participants left out of the statistics</h3>
+                        <ul id="stats-left-list"></ul>
+                    </div>
+                    <div id="stats-sets"></div>
                 </section>
                 <section id="psych" hidden>
                     <h2>Proportions and PSE</h2>
@@ -311,6 +361,7 @@
     <script src="questionnaires/imi-teq.js"></script>
     <script src="questionnaires/study.js"></script>
     <script src="analysis-core.js"></script>
+    <script src="analysis-stats.js"></script>
     <script src="analysis-page.js"></script>
 </body>
 </html>

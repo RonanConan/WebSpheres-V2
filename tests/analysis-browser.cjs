@@ -11,7 +11,7 @@ function questionnaireFiles(id, lastStart, prefix) {
   const defs = Q.study().defs;
   const answers = { GQ1: { value: 'Yes', text: 'Faster, I think.' }, GQ2: { value: 'Right', text: 'Easier.' }, GQ3: { value: 'Unsure', text: 'Hard to say.' } };
   defs.filter(d => d.type === 'scale').forEach(d => d.items.forEach(item => { answers[item.id] = { value: d.scale.values[2] }; }));
-  const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: false, appVersion: '2.10.0', afterBlock: 1, status: 'submitted', submittedAt: '2026-11-12T11:00:00.000Z' };
+  const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: false, appVersion: '2.10.1', afterBlock: 1, status: 'submitted', submittedAt: '2026-11-12T11:00:00.000Z' };
   return [
     { path: `questionnaires/${prefix}questionnaire-${STAMP}.csv`, parts: [Q.toCsv(Q.COLUMNS, Q.rawRows(defs, answers, meta))] },
     { path: `questionnaires/${prefix}questionnaire-definitions-${STAMP}.json`, parts: [JSON.stringify(Q.snapshot(defs))] }
@@ -174,7 +174,8 @@ const PICKER = () => {
   await next(5); await waitStep(6);
   ok((await text('#g6-msg')) === 'Showing 2 blocks from 1 participant added in this run.' && (await text('#psych-comparison')) === 'These will be the first proportions and PSE masters for this group.', 'step 6 shows the proportions and PSE of the participants added in this run');
   ok((await p.locator('.pse-figure').count()) === 2 && (await p.locator('#prop-table tbody tr').count()) === 2 && (await text('#pse-table')).includes('The curve is too flat to fit, so there is no PSE.'), 'there is one figure and one row per block');
-  ok((await text('#psych-hand')).startsWith('Percentage of reaches made with the more affected hand'), 'the patient wording names the more affected hand');
+  ok((await text('#psych-hand')).startsWith('Percentage of reaches made with the less affected hand at each target. Targets are numbered from the more affected side (1) to the less affected side (11). For participants whose less affected hand is the left,'), 'the patient wording counts the less affected hand and names the sides');
+  ok((await p.locator('#pse-table th').allInnerTexts()).join() === 'Participant,Session,Block,Mirrored,PSE,Note' && (await p.locator('#pse-table tbody td:nth-child(4)').allInnerTexts()).join() === 'No,No' && (await p.locator('.pse-figure svg text').allTextContents()).includes('Target') && (await p.locator('.pse-figure svg text').allTextContents()).includes('Less affected hand use (%)'), 'a right less affected hand is not mirrored, and the figure names the hand counted');
   ok((await text('#quest-comparison')) === 'These will be the first questionnaire masters for this group.' && (await text('#quest-summary')).startsWith('0 sessions with answers, 0 sessions skipped, 1 session without answers.') && (await text('#quest-missing-list')) === 'Participant 101, session 1' && (await text('#quest-missing .g-note')).startsWith('No answers found.') && (await text('#quest-missing .g-note')).includes('-questionnaires.zip'), 'step 6 lists the session without questionnaire answers and asks whether its answers ZIP was moved');
   const [figure] = await Promise.all([p.waitForEvent('download'), p.locator('.pse-figure').first().getByText('Save SVG').click()]);
   ok(figure.suggestedFilename() === 'PSE_patients_101_session1_baseline-1.svg' && (await text('#g6-msg')) === 'The download of PSE_patients_101_session1_baseline-1.svg started.', 'each figure can be saved on its own');
@@ -190,18 +191,29 @@ const PICKER = () => {
   ok((await list(['NEW', 'patients', 'history'])).length === 0, 'nothing goes to history on the first save');
   ok(await enabled(8), 'Next is enabled after saving');
   await next(8); await waitStep(9);
-  ok(!(await enabled(9)), 'Finish is disabled until the GitHub checklist is ticked');
-  await tick(9, 0); await tick(9, 1);
-  ok(!(await enabled(9)), 'Finish needs all three boxes');
-  await tick(9, 2);
-  await p.click('[data-next="9"]');
-  await waitMsg('g9-msg', 'All steps are complete for Patients');
-  await untick(9, 2);
-  ok((await text('#g9-msg')) === '' && !(await enabled(9)), 'unticking the last step after Finish takes the completion back');
-  await tick(9, 2);
-  await p.click('[data-next="9"]');
-  await waitMsg('g9-msg', 'All steps are complete for Patients');
-  ok(await p.locator('#g9-restart').isVisible(), 'another analysis can be started');
+  ok((await text('.step[data-step="9"] .step-title')) === 'Statistics (optional)' && (await text('.step[data-step="10"] .step-title')) === 'Send to GitHub', 'the optional statistics come before GitHub');
+  ok(!(await enabled(9)) && (await p.locator('#stats').isHidden()), 'Next waits for a yes or no, and no statistics are shown yet');
+  await p.click('[data-stats="yes"]');
+  await waitMsg('g9-msg', 'There is not enough data for any of the analyses');
+  ok(await p.locator('#stats').isVisible() && (await text('#stats-orders')) === 'All 1 participant did no-boost → boost.' && (await p.locator('#g9-order').isHidden()) && (await p.locator('#g9-save').isHidden()) && (await enabled(9)), 'with one participant the statistics explain that there is too little data, and Next is allowed');
+  ok((await text('#stats-rules')).includes('Follow-up tests are shown only when the Target × Condition interaction') && (await text('#stats-sets')).includes('Analysis 1 was not run. It needs at least 2 participants'), 'the rules and the reason nothing was run are written on the page');
+  await p.click('[data-stats="no"]');
+  ok((await p.locator('#stats').isHidden()) && (await enabled(9)) && (await text('#g9-msg')) === '', 'choosing No hides the statistics and allows Next');
+  await next(9); await waitStep(10);
+  ok((await text('.step[data-step="9"] .step-val')) === 'Skipped', 'a skipped statistics step says so');
+  ok((await list(['NEW', 'patients'])).every(name => name !== 'stats'), 'skipping saves no statistics');
+  ok(!(await enabled(10)), 'Finish is disabled until the GitHub checklist is ticked');
+  await tick(10, 0); await tick(10, 1);
+  ok(!(await enabled(10)), 'Finish needs all three boxes');
+  await tick(10, 2);
+  await p.click('[data-next="10"]');
+  await waitMsg('g10-msg', 'All steps are complete for Patients');
+  await untick(10, 2);
+  ok((await text('#g10-msg')) === '' && !(await enabled(10)), 'unticking the last step after Finish takes the completion back');
+  await tick(10, 2);
+  await p.click('[data-next="10"]');
+  await waitMsg('g10-msg', 'All steps are complete for Patients');
+  ok(await p.locator('#g10-restart').isVisible(), 'another analysis can be started');
 
   console.log('UNTICKING GOES BACK');
   await p.click('[data-open="1"]');

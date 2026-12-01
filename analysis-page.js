@@ -1,12 +1,13 @@
 (() => {
     const $ = (id) => document.getElementById(id);
     const A = WebSpheresAnalysis;
-    const STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const S = typeof WebSpheresStats === 'undefined' ? null : WebSpheresStats;
+    const STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     const ZIPS_AT_ONCE = 8;
     const QUIET_CHECK_MS = 30000;
     const QUIET_CHECKS_ALLOWED = 20;
     const includePractice = /[?&]practice\b/.test(location.search);
-    const state = { open: 1, reached: 1, busy: false, root: null, remembered: null, folderOk: false, group: '', zipCount: 0, exports: [], result: null, comparison: null, saved: false, finished: false, masterText: null, kin: null, kinFailed: false, kinComparison: null, kinMasterText: null, upToDate: false, psych: null, psychShown: [], propComparison: null, pseComparison: null, propMasterText: null, pseMasterText: null, questComparison: null, questScoresComparison: null, questMasterText: null, questScoresMasterText: null, questShown: [] };
+    const state = { open: 1, reached: 1, busy: false, root: null, remembered: null, folderOk: false, group: '', zipCount: 0, exports: [], result: null, comparison: null, saved: false, finished: false, masterText: null, kin: null, kinFailed: false, kinComparison: null, kinMasterText: null, upToDate: false, psych: null, psychShown: [], propComparison: null, pseComparison: null, propMasterText: null, pseMasterText: null, questComparison: null, questScoresComparison: null, questMasterText: null, questScoresMasterText: null, questShown: [], statsChoice: '', statsMode: 'factor', statsPrep: null, stats: null, statsSaved: false, statsWritten: false, oldStats: 0 };
 
     try {
         const textSize = JSON.parse(localStorage.getItem('webspheres-observer-settings') || '{}').textSize;
@@ -124,7 +125,8 @@
 
     const CM = 72 / 2.54;
     const FIGURE = { width: 7, height: 6.5, dpi: 300 };
-    const handWord = () => (state.group === 'patients' ? 'more affected hand' : 'non-dominant hand');
+    const handWord = () => (state.group === 'patients' ? 'less affected hand' : 'dominant hand');
+    const sideWords = () => (state.group === 'patients' ? ['more affected', 'less affected'] : ['non-dominant', 'dominant']);
     const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
     const blockLabel = (row) => `${row.ID || '(no ID)'}, session ${row.Session}, ${row.Block}`;
     const escapeXml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -152,7 +154,7 @@
         parts.push(line(axisX, axisY, sx(11), axisY), line(axisX, axisY, axisX, sy(100)));
         for (let target = 1; target <= 11; target++) parts.push(line(sx(target), axisY, sx(target), axisY + 3.5), text(sx(target), axisY + 13, 8, target, ' text-anchor="middle"'));
         [0, 25, 50, 75, 100].forEach(value => parts.push(line(axisX - 3.5, sy(value), axisX, sy(value)), text(axisX - 5.5, sy(value) + 2.8, 8, value, ' text-anchor="end"')));
-        parts.push(text(sx(6), height - 0.2 * CM, 9, 'Target', ' text-anchor="middle"'));
+        parts.push(text(sx(6), height - 0.2 * CM, 9, row.Mirrored === 'yes' ? 'Target (mirrored)' : 'Target', ' text-anchor="middle"'));
         const middle = (sy(100) + axisY) / 2;
         parts.push(text(0.42 * CM, middle, 9, `${capitalise(handWord())} use (%)`, ` text-anchor="middle" transform="rotate(-90 ${round(0.42 * CM)} ${round(middle)})"`));
         return `<svg xmlns="http://www.w3.org/2000/svg" width="${FIGURE.width}cm" height="${FIGURE.height}cm" viewBox="0 0 ${round(width)} ${round(height)}" font-family="Arial, Helvetica, sans-serif">${parts.join('')}</svg>`;
@@ -170,14 +172,14 @@
         setMsg('g6-msg', `The download of ${name} started.`, 'ok');
     }
 
-    function pngFrom(svg) {
+    function pngFrom(svg, size = FIGURE) {
         return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
             const image = new Image();
             image.onload = () => {
                 const canvas = element('canvas');
-                canvas.width = Math.round(FIGURE.width / 2.54 * FIGURE.dpi);
-                canvas.height = Math.round(FIGURE.height / 2.54 * FIGURE.dpi);
+                canvas.width = Math.round(size.width / 2.54 * FIGURE.dpi);
+                canvas.height = Math.round(size.height / 2.54 * FIGURE.dpi);
                 const context = canvas.getContext('2d');
                 context.fillStyle = 'white';
                 context.fillRect(0, 0, canvas.width, canvas.height);
@@ -212,7 +214,7 @@
     }
 
     function pseNote(row) {
-        if (!row.TargetedHand) return `The ${handWord()} is not known.`;
+        if (!row.CountedHand) return `The ${handWord()} is not known.`;
         if (row.PSE_bounded) return `Outside targets 1 to 11 (${round(row.PSE_raw)}), so set to ${row.PSE}.`;
         if (row.PSE === null && row.PSE_raw !== null) return 'The curve is too flat to fit, so there is no PSE.';
         if (row.PSE === null) return 'Too few targets to fit a curve, so there is no PSE.';
@@ -242,7 +244,7 @@
         const point = row.points.find(item => item.Target === target);
         if (!point) return { text: '', title: 'No reaches to this target' };
         if (point.Proportion === null) return { text: '–', title: `${reaches(point.total_trials)}, with a skipped trial or an unknown hand, so this target is left out of the fit` };
-        return { text: String(Math.round(point.Proportion)), title: `${point.targeted_hits} of ${reaches(point.total_trials)}` };
+        return { text: String(Math.round(point.Proportion)), title: `${point.counted_hits} of ${reaches(point.total_trials)}` };
     }
 
     function renderPsych() {
@@ -259,10 +261,11 @@
         if (!c) $('psych-comparison').textContent = 'These will be the first proportions and PSE masters for this group.';
         else if (!c.comparable || !state.propComparison || !state.propComparison.comparable) $('psych-comparison').textContent = 'A current proportions or PSE master has different columns, so it could not be compared with these sessions.';
         else $('psych-comparison').textContent = `${plural(c.added, 'new block')}, and ${plural(c.changed + c.missing + state.propComparison.changed + state.propComparison.missing, 'existing row')} changed.${addedColumns(state.propComparison, c)}`;
-        $('psych-hand').textContent = `Percentage of reaches made with the ${handWord()} at each target. A dash means the target had a skipped trial, so it is left out of the fit, as in the R script.`;
+        const [far, near] = sideWords();
+        $('psych-hand').textContent = `Percentage of reaches made with the ${handWord()} at each target. Targets are numbered from the ${far} side (1) to the ${near} side (11). For participants whose ${handWord()} is the left, the targets and the PSE are mirrored, so target 1 is their far right. A dash means the target had a skipped trial, so it is left out of the fit, as in the R script.`;
         $('psych-shown').hidden = !shown.length;
         $('prop-table').replaceChildren(tableOf(['Participant', 'Session', 'Block', ...Array.from({ length: 11 }, (_, i) => String(i + 1))], shown.map(row => [row.ID, String(row.Session), row.Block, ...Array.from({ length: 11 }, (_, i) => proportionCell(row, i + 1))])));
-        $('pse-table').replaceChildren(tableOf(['Participant', 'Session', 'Block', 'PSE', 'Note'], shown.map(row => [row.ID, String(row.Session), row.Block, row.PSE === null ? '' : row.PSE.toFixed(2), pseNote(row)])));
+        $('pse-table').replaceChildren(tableOf(['Participant', 'Session', 'Block', 'Mirrored', 'PSE', 'Note'], shown.map(row => [row.ID, String(row.Session), row.Block, { yes: 'Yes', no: 'No' }[row.Mirrored] || '', row.PSE === null ? '' : row.PSE.toFixed(2), pseNote(row)])));
         $('pse-figures').replaceChildren(...shown.map(figureCard));
         fillList('psych-problems', 'psych-problems-list', A.pseProblems(tables, state.group));
         fillList('psych-changes', 'psych-changes-list', changeList(state.propComparison).concat(changeList(c)));
@@ -301,6 +304,158 @@
         $('quest-table').hidden = !sessions.length;
         fillList('quest-missing', 'quest-missing-list', result.questMissing);
         fillList('quest-changes', 'quest-changes-list', changeList(c).concat(changeList(sc)));
+    }
+
+    const STATS_FIGURE = { width: 9, height: 7 };
+    const STATS_LINES = { 'no-boost': { color: '#8C8C8C', shift: -0.12 }, boost: { color: '#EE8B3A', shift: 0.12 } };
+    const STATS_FILE = /^stats(Data|Conditions|Results|Descriptives|Summary|Figure)_/;
+    const ORDER_NOTES = {
+        factor: 'Block order becomes a between-participant factor, and analyses 2 and 3 become mixed ANOVAs instead of paired t-tests. If the participants with usable data for an analysis all did the same order, block order is left out of that analysis, and the results say so.',
+        split: 'Each block order is analysed on its own, with paired t-tests for analyses 2 and 3.',
+        ignore: 'All participants are analysed together, as if block order did not matter.'
+    };
+    const slug = (text) => text.replace(/ → /g, '-then-').replace(/[^A-Za-z0-9-]+/g, '-');
+
+    function statsFigureSvg(figure, title, w) {
+        const width = STATS_FIGURE.width * CM, height = STATS_FIGURE.height * CM;
+        const left = 1.6 * CM, right = 0.35 * CM, top = 1.35 * CM, bottom = 1.25 * CM;
+        const xMin = 0.65, xMax = 11.35, yMin = -5, yMax = 104;
+        const sx = (x) => round(left + (x - xMin) / (xMax - xMin) * (width - left - right));
+        const sy = (y) => round(top + (yMax - Math.min(yMax, Math.max(yMin, y))) / (yMax - yMin) * (height - top - bottom));
+        const line = (x1, y1, x2, y2, extra) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="black" stroke-width="0.5"${extra || ''}/>`;
+        const text = (x, y, size, content, extra) => `<text x="${round(x)}" y="${round(y)}" font-size="${size}"${extra || ''}>${escapeXml(content)}</text>`;
+        const axisY = sy(yMin), axisX = sx(xMin);
+        const parts = [`<rect width="${round(width)}" height="${round(height)}" fill="white"/>`, text(0.15 * CM, 0.45 * CM, 8, title)];
+        figure.lines.forEach(series => {
+            const style = STATS_LINES[series.condition];
+            const shown = series.points.filter(point => point.mean !== null);
+            parts.push(`<polyline points="${shown.map(point => `${sx(point.target + style.shift)},${sy(point.mean)}`).join(' ')}" fill="none" stroke="${style.color}" stroke-width="1.2"/>`);
+            shown.filter(point => point.lo !== null).forEach(point => {
+                const x = sx(point.target + style.shift);
+                parts.push(`<line x1="${x}" y1="${sy(point.lo)}" x2="${x}" y2="${sy(point.hi)}" stroke="${style.color}" stroke-width="0.8"/>`, `<line x1="${round(x - 2)}" y1="${sy(point.lo)}" x2="${round(x + 2)}" y2="${sy(point.lo)}" stroke="${style.color}" stroke-width="0.8"/>`, `<line x1="${round(x - 2)}" y1="${sy(point.hi)}" x2="${round(x + 2)}" y2="${sy(point.hi)}" stroke="${style.color}" stroke-width="0.8"/>`);
+            });
+            shown.forEach(point => parts.push(`<circle cx="${sx(point.target + style.shift)}" cy="${sy(point.mean)}" r="2.4" fill="${style.color}"/>`));
+        });
+        figure.lines.forEach((series, i) => {
+            const style = STATS_LINES[series.condition];
+            const x = round(left + i * 2.2 * CM), y = round(0.95 * CM);
+            parts.push(`<line x1="${x}" y1="${y}" x2="${round(x + 0.55 * CM)}" y2="${y}" stroke="${style.color}" stroke-width="1.2"/>`, `<circle cx="${round(x + 0.275 * CM)}" cy="${y}" r="2.4" fill="${style.color}"/>`, text(x + 0.7 * CM, y + 2.8, 8, capitalise(series.condition)));
+        });
+        parts.push(line(axisX, axisY, sx(11), axisY), line(axisX, axisY, axisX, sy(100)));
+        for (let target = 1; target <= 11; target++) parts.push(line(sx(target), axisY, sx(target), axisY + 3.5), text(sx(target), axisY + 13, 8, target, ' text-anchor="middle"'));
+        [0, 25, 50, 75, 100].forEach(value => parts.push(line(axisX - 3.5, sy(value), axisX, sy(value)), text(axisX - 5.5, sy(value) + 2.8, 8, value, ' text-anchor="end"')));
+        parts.push(text(sx(6), height - 0.2 * CM, 9, 'Target', ' text-anchor="middle"'));
+        const middle = (sy(100) + axisY) / 2;
+        parts.push(text(0.42 * CM, middle, 9, `${w.use} (%)`, ` text-anchor="middle" transform="rotate(-90 ${round(0.42 * CM)} ${round(middle)})"`));
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="${STATS_FIGURE.width}cm" height="${STATS_FIGURE.height}cm" viewBox="0 0 ${round(width)} ${round(height)}" font-family="Arial, Helvetica, sans-serif">${parts.join('')}</svg>`;
+    }
+
+    function figuresFor(set) {
+        const w = S.words(state.group);
+        return set.target.effects ? set.target.figures.map(figure => {
+            const order = set.label || figure.order;
+            const title = `${order ? `Block order ${order}` : 'All participants'} (N = ${figure.n})`;
+            const name = `statsFigure_${state.group}${order ? `_${slug(order)}` : ''}`;
+            return { title, name, svg: statsFigureSvg(figure, title, w) };
+        }) : [];
+    }
+
+    const statsFigures = () => state.stats.sets.flatMap(figuresFor);
+
+    function statsRunnable() {
+        return !!state.stats && state.stats.sets.some(set => !!set.target.effects || ['dhu', 'pse'].some(key => (set[key].kind === 'anova' ? !!set[key].effects : !!(set[key].test && set[key].test.t !== null))));
+    }
+
+    const meanSd = (mean, sd, digits) => `${S.fixed(mean, digits)} (${S.fixed(sd, digits)})`;
+    const withCi = (value, lo, hi, digits) => `${S.fixed(value, digits)} [${S.fixed(lo, digits)}, ${S.fixed(hi, digits)}]`;
+
+    function statsTable(headings, rows) {
+        const table = tableOf(headings, rows);
+        table.classList.add('stats-table');
+        const wrap = element('div', 'table-wrap');
+        wrap.appendChild(table);
+        return wrap;
+    }
+
+    function effectTable(effects) {
+        if (!effects.some(e => e.epsilon !== null)) return statsTable(['Effect', 'F', 'df', 'p', 'Partial η²'], effects.map(e => [e.effect, S.fixed(e.F, 2), `${S.formatDf(e.df1)}, ${S.formatDf(e.df2)}`, S.formatP(e.p), S.formatSmall(e.eta)]));
+        return statsTable(['Effect', 'F', 'df', 'p', 'GG ε', 'GG df', 'p (GG)', 'Partial η²'], effects.map(e => [
+            e.effect, S.fixed(e.F, 2), `${S.formatDf(e.df1)}, ${S.formatDf(e.df2)}`, S.formatP(e.p),
+            e.epsilon === null ? '' : S.formatSmall(e.epsilon), e.epsilon === null ? '' : `${S.formatDf(e.df1GG)}, ${S.formatDf(e.df2GG)}`, e.epsilon === null ? '' : S.formatP(e.pGG), S.formatSmall(e.eta)
+        ]));
+    }
+
+    function pairedRow(t, digits) {
+        return [meanSd(t.meanFirst, t.sdFirst, digits), meanSd(t.meanSecond, t.sdSecond, digits), withCi(t.difference, t.lo, t.hi, digits), S.fixed(t.t, 2), String(t.df), S.formatP(t.p)];
+    }
+
+    function renderStatsPart(key, part, w, figures) {
+        const out = [];
+        const titles = { target: `1. ${w.use} by target and condition`, dhu: `2. ${w.use} by condition`, pse: '3. PSE by condition' };
+        const reasons = { target: 'not every target has a reach with a known hand in both blocks', dhu: 'no reach with a known hand in a block', pse: 'no PSE in a block' };
+        const digits = key === 'pse' ? 2 : 1;
+        out.push(element('h4', '', `${titles[key]} (N = ${part.n})`));
+        if (part.left.length) out.push(element('p', 'g-note stats-note', `Left out of this analysis, because ${reasons[key]}: ${part.left.join(', ')}.`));
+        const dropped = S.orderNote(key, part, state.stats.handling);
+        if (dropped) out.push(element('p', 'stats-note', dropped));
+        const missing = S.tooFew(key, part);
+        if (missing) { out.push(element('p', 'stats-note', missing)); return out; }
+        if (part.effects) out.push(effectTable(part.effects));
+        if (key === 'target') {
+            out.push(element('p', 'stats-note', S.followUpNote(part)));
+            if (part.followUps) out.push(statsTable(['Target', 'No-boost M (SD)', 'Boost M (SD)', 'Difference [95% CI]', 't', 'df', 'p', 'p (Holm)'], part.followUps.map(f => [String(f.target), ...pairedRow(f, 1), S.formatP(f.pHolm)])));
+            const holder = element('div', 'stats-figures');
+            figures.forEach(f => {
+                const card = element('figure', 'pse-figure');
+                card.appendChild(element('figcaption', '', f.title));
+                const svg = element('div', 'pse-svg');
+                svg.innerHTML = f.svg;
+                card.appendChild(svg);
+                holder.appendChild(card);
+            });
+            out.push(holder);
+            return out;
+        }
+        if (part.kind === 'paired') out.push(statsTable(['N', 'No-boost M (SD)', 'Boost M (SD)', 'Difference [95% CI]', 't', 'df', 'p', 'd_z'], [[String(part.test.n), ...pairedRow(part.test, digits), S.fixed(part.test.dz, 2)]]));
+        else out.push(statsTable(['Block order', 'Condition', 'N', 'M (SD)', '95% CI'], part.descriptives.map(d => [d.order, d.condition, String(d.n), meanSd(d.mean, d.sd, digits), `[${S.fixed(d.lo, digits)}, ${S.fixed(d.hi, digits)}]`])));
+        return out;
+    }
+
+    function renderStats() {
+        const shown = state.statsChoice === 'yes' && !!state.stats;
+        $('stats').hidden = !shown;
+        if (!shown) return;
+        const prep = state.statsPrep, w = S.words(state.group);
+        $('stats-orders').textContent = !prep.orders.length ? (prep.left.length ? 'No participant could be included. The reasons are listed below.' : 'No participant has a no-boost and a boost block.')
+            : prep.mixed ? `Block orders: ${prep.orders.map(o => `${plural(o.n, 'participant')} did ${o.label}`).join(', ')}.`
+            : `All ${plural(prep.orders[0].n, 'participant')} did ${prep.orders[0].label}.`;
+        $('stats-rules').replaceChildren(...S.rules(prep, state.stats, w).map(rule => element('li', '', rule)));
+        fillList('stats-left', 'stats-left-list', prep.left);
+        $('stats-sets').replaceChildren(...state.stats.sets.map(set => {
+            const box = element('section', 'stats-set');
+            const people = set.label ? prep.participants.filter(p => p.order === set.label).length : prep.participants.length;
+            box.appendChild(element('h3', '', `${set.label ? `Block order ${set.label}` : 'All participants'} (${plural(people, 'participant')})`));
+            ['target', 'dhu', 'pse'].forEach(key => box.append(...renderStatsPart(key, set[key], w, figuresFor(set))));
+            return box;
+        }));
+    }
+
+    async function statsFiles(created) {
+        const names = outputNames(), folder = names.stats, g = state.group, prep = state.statsPrep, analysis = state.stats;
+        const head = [`Created: ${created.toISOString()}`, `Program version: ${A.VERSION}`, `Group: ${groupTitle()}`, `Experiment: ${Array.from(new Set(state.result.blocks.map(block => block.Experiment).filter(Boolean))).join(', ') || 'not recorded'}`];
+        const sweep = STATS_FILE;
+        const files = [
+            { folder, sweep, path: `statsData_${g}.csv`, parts: [A.toCsv(S.DATA_COLUMNS, S.dataRows(prep))] },
+            { folder, sweep, path: `statsConditions_${g}.csv`, parts: [A.toCsv(S.CONDITION_COLUMNS, S.conditionRows(prep))] },
+            { folder, sweep, path: `statsResults_${g}.csv`, parts: [A.toCsv(S.RESULT_COLUMNS, S.resultRows(analysis))] },
+            { folder, sweep, path: `statsDescriptives_${g}.csv`, parts: [A.toCsv(S.DESCRIPTIVE_COLUMNS, S.descriptiveRows(analysis))] },
+            { folder, sweep, path: `statsSummary_${g}.txt`, parts: [S.summaryText(prep, analysis, S.words(g), head)], ignoreCreated: true }
+        ];
+        for (const figure of statsFigures()) {
+            files.push({ folder, sweep, path: `${figure.name}.svg`, parts: [`<?xml version="1.0" encoding="UTF-8"?>\n${figure.svg}`] });
+            files.push({ folder, sweep, path: `${figure.name}.png`, png: figure.svg });
+        }
+        return files;
     }
 
     async function preparePsych() {
@@ -361,7 +516,8 @@
         if (n === 6) return !!state.psych && allTicked(6);
         if (n === 7) return (!!state.kin || state.kinFailed) && allTicked(7);
         if (n === 8) return state.saved;
-        return allTicked(9) && !state.finished;
+        if (n === 9) return (state.statsChoice === 'no' || (state.statsChoice === 'yes' && !!state.stats && (state.statsSaved || !statsRunnable()))) && (!oldStatsWarning() || $('g9-keep').querySelector('input').checked);
+        return allTicked(10) && !state.finished;
     }
 
     function render() {
@@ -397,7 +553,20 @@
         $('g7-run').disabled = state.busy || !!state.kin;
         $('g8-save').disabled = state.busy || state.saved;
         document.querySelectorAll('[data-group]').forEach(button => button.classList.toggle('on', button.dataset.group === state.group));
-        $('g9-again').hidden = !state.finished;
+        const statsOn = state.statsChoice === 'yes' && !!state.stats;
+        document.querySelectorAll('[data-stats]').forEach(button => { button.classList.toggle('on', button.dataset.stats === state.statsChoice); button.disabled = state.busy || (button.dataset.stats === 'yes' && !S); });
+        $('g9-missing').hidden = !!S;
+        $('g9-old').hidden = !oldStatsWarning();
+        $('g9-old-note').textContent = `The ${outputNames().stats} folder holds ${plural(state.oldStats, 'statistics file')} from an earlier save. They were not made from the sessions read in this run, so they may not match the masters you are about to send to GitHub. Move them to the history folder, or keep them.`;
+        $('g9-move').disabled = state.busy;
+        document.querySelectorAll('[data-order]').forEach(button => { button.classList.toggle('on', button.dataset.order === state.statsMode); button.disabled = state.busy; });
+        $('g9-order').hidden = !(statsOn && state.statsPrep.mixed);
+        $('g9-order-note').textContent = ORDER_NOTES[state.statsMode];
+        $('g9-save').hidden = $('g9-path').hidden = $('g9-save-note').hidden = !(statsOn && statsRunnable());
+        $('g9-save').disabled = state.busy || state.statsSaved;
+        if (state.root && state.group) $('g9-path').textContent = `${state.root.name}/${state.group}/${outputNames().stats}/`;
+        stepEl(9).querySelector('.step-val').textContent = state.reached > 9 ? (state.statsSaved || state.statsWritten ? 'Saved' : state.statsChoice === 'no' ? 'Skipped' : 'Not enough data') : '';
+        $('g10-again').hidden = !state.finished;
     }
 
     function resetAfter(n) {
@@ -450,7 +619,18 @@
             renderKinematics();
         }
         if (n < 8) { state.saved = false; state.upToDate = false; setMsg('g8-msg', ''); }
-        setMsg('g9-msg', '');
+        if (n < 9) {
+            state.statsChoice = '';
+            state.statsMode = 'factor';
+            state.statsPrep = null;
+            state.stats = null;
+            state.statsSaved = false;
+            state.statsWritten = false;
+            state.oldStats = 0;
+            setMsg('g9-msg', '');
+            renderStats();
+        }
+        setMsg('g10-msg', '');
     }
 
     async function listFolder(dir) {
@@ -758,7 +938,7 @@
 
     function sameOutput(file, old, bytes) {
         if (sameBytes(old, bytes)) return true;
-        return file.path === outputNames().report && withoutCreated(new TextDecoder().decode(old)) === withoutCreated(file.parts[0]);
+        return (file.path === outputNames().report || !!file.ignoreCreated) && withoutCreated(new TextDecoder().decode(old)) === withoutCreated(file.parts[0]);
     }
 
     async function folderIn(groupDir, name, create) {
@@ -774,17 +954,17 @@
         const encoder = new TextEncoder();
         const changes = [], folders = new Map();
         for (const file of files) {
-            if (file.folder && !folders.has(file.folder)) folders.set(file.folder, { dir: await folderIn(groupDir, file.folder, create), current: new Set() });
+            if (file.folder && !folders.has(file.folder)) folders.set(file.folder, { dir: await folderIn(groupDir, file.folder, create), current: new Set(), sweep: file.sweep || null });
             const dir = file.folder ? folders.get(file.folder).dir : groupDir;
             if (file.folder) folders.get(file.folder).current.add(file.path);
-            const bytes = encoder.encode(file.parts[0]);
+            const bytes = file.bytes || encoder.encode(file.parts[0]);
             const old = dir ? await readBytes(dir, file.path) : null;
             if (!old || !sameOutput(file, old, bytes)) changes.push({ dir, path: file.path, label: file.folder ? `${file.folder}-${file.path}` : file.path, old, bytes });
         }
-        for (const [folder, { dir, current }] of folders) {
+        for (const [folder, { dir, current, sweep }] of folders) {
             if (!dir) continue;
             for (const path of (await listFolder(dir)).files) {
-                if (!current.has(path) && !path.startsWith('.') && !path.endsWith('.crswap')) changes.push({ dir, path, label: `${folder}-${path}`, old: await readBytes(dir, path), bytes: null });
+                if (!current.has(path) && !path.startsWith('.') && !path.endsWith('.crswap') && (!sweep || sweep.test(path))) changes.push({ dir, path, label: `${folder}-${path}`, old: await readBytes(dir, path), bytes: null });
             }
         }
         return changes;
@@ -827,24 +1007,7 @@
                 return;
             }
             const { created, changes } = await pendingChanges(true);
-            const stamp = created.toISOString().slice(0, 19).replace(/:/g, '-');
-            history = await groupDir.getDirectoryHandle('history', { create: true });
-            const taken = new Set((await listFolder(history)).files);
-            for (const item of changes) {
-                touched.push(item);
-                if (item.old) {
-                    item.copy = historyName(taken, item.label, stamp);
-                    await writeFile(history, item.copy, item.old);
-                }
-            }
-            for (const item of changes) {
-                if (item.bytes) await writeFile(item.dir, item.path, item.bytes);
-                else await item.dir.removeEntry(item.path);
-                item.changed = true;
-            }
-            for (const item of changes) {
-                if (item.bytes && !sameBytes(await readBytes(item.dir, item.path), item.bytes)) throw new Error('read-back mismatch');
-            }
+            history = await commitChanges(groupDir, changes, created, touched, (dir) => { history = dir; });
             state.saved = true;
             state.masterText = await readText(groupDir, names.master);
             state.propMasterText = await readText(groupDir, names.proportions);
@@ -864,6 +1027,148 @@
             state.busy = false;
             render();
         }
+    }
+
+    async function commitChanges(groupDir, changes, created, touched, onHistory) {
+        const stamp = created.toISOString().slice(0, 19).replace(/:/g, '-');
+        const history = await groupDir.getDirectoryHandle('history', { create: true });
+        onHistory(history);
+        const taken = new Set((await listFolder(history)).files);
+        for (const item of changes) {
+            touched.push(item);
+            if (item.old) {
+                item.copy = historyName(taken, item.label, stamp);
+                await writeFile(history, item.copy, item.old);
+            }
+        }
+        for (const item of changes) {
+            if (item.bytes) await writeFile(item.dir, item.path, item.bytes);
+            else await item.dir.removeEntry(item.path);
+            item.changed = true;
+        }
+        for (const item of changes) {
+            if (item.bytes && !sameBytes(await readBytes(item.dir, item.path), item.bytes)) throw new Error('read-back mismatch');
+        }
+        return history;
+    }
+
+    function runStats() {
+        try {
+            state.statsPrep = S.prepare(state.result, state.psych, state.group);
+            state.stats = S.analyse(state.statsPrep, state.statsMode);
+            setMsg('g9-msg', statsRunnable() ? '' : 'There is not enough data for any of the analyses, so there is nothing to save. See the notes on the right.', statsRunnable() ? undefined : 'bad');
+        } catch (e) {
+            state.statsPrep = null;
+            state.stats = null;
+            setMsg('g9-msg', 'The statistics could not be calculated. Go back to step 4 and read the sessions again.', 'bad');
+        }
+    }
+
+    function chooseStats(choice) {
+        if (state.statsChoice === choice) return;
+        if (state.reached > 9 || state.finished) resetAfter(9);
+        state.statsChoice = choice;
+        state.statsSaved = false;
+        setMsg('g9-msg', '');
+        if (choice === 'yes') runStats();
+        else { state.statsPrep = null; state.stats = null; }
+        renderStats();
+        render();
+        if (choice === 'yes' && state.stats) $('stats').scrollIntoView({ block: 'start' });
+    }
+
+    function chooseOrder(mode) {
+        if (state.statsMode === mode) return;
+        if (state.reached > 9 || state.finished) resetAfter(9);
+        state.statsMode = mode;
+        state.statsSaved = false;
+        runStats();
+        renderStats();
+        render();
+    }
+
+    async function saveStats() {
+        state.busy = true;
+        setMsg('g9-msg', 'Saving…', 'busy');
+        render();
+        const touched = [];
+        let history = null;
+        try {
+            const groupDir = await state.root.getDirectoryHandle(state.group);
+            const created = new Date();
+            const folder = outputNames().stats;
+            const files = await statsFiles(created);
+            try {
+                for (const file of files) if (file.png) file.bytes = new Uint8Array(await (await pngFrom(file.png, STATS_FIGURE)).arrayBuffer());
+            } catch (e) {
+                setMsg('g9-msg', 'The figures could not be turned into PNG images, so nothing was saved. Try again, and reload the page if it keeps failing.', 'bad');
+                return;
+            }
+            const changes = await plannedChanges(groupDir, files, true);
+            if (!changes.length) {
+                state.statsSaved = state.statsWritten = true;
+                state.oldStats = 0;
+                setMsg('g9-msg', `The statistics files in the ${folder} folder are already up to date.`, 'ok');
+                return;
+            }
+            await commitChanges(groupDir, changes, created, touched, (dir) => { history = dir; });
+            state.statsSaved = state.statsWritten = true;
+            state.oldStats = 0;
+            const written = changes.filter(item => item.bytes).length, moved = changes.length - written;
+            const done = [written ? `saved ${plural(written, 'file')} in the ${folder} folder` : '', moved ? `moved ${plural(moved, 'earlier statistics file')} to the history folder` : ''].filter(Boolean).join(', and ');
+            setMsg('g9-msg', `${capitalise(done)}.`, 'ok');
+        } catch (e) {
+            const restored = await restoreFiles(history, touched);
+            setMsg('g9-msg', restored
+                ? 'The statistics could not be saved, and any changes were undone. Check your browser\'s permission to edit the folder, then try again.'
+                : 'Saving failed, and some previous files could not be restored. Backup copies are in the history folder.', 'bad');
+        } finally {
+            state.busy = false;
+            render();
+        }
+    }
+
+    async function statsFolder(create) {
+        return folderIn(await state.root.getDirectoryHandle(state.group), outputNames().stats, create);
+    }
+
+    async function checkOldStats() {
+        try {
+            const dir = await statsFolder(false);
+            state.oldStats = dir ? (await listFolder(dir)).files.filter(name => STATS_FILE.test(name)).length : 0;
+        } catch (e) {
+            state.oldStats = 0;
+        }
+    }
+
+    async function moveOldStats() {
+        state.busy = true;
+        setMsg('g9-msg', 'Moving the earlier statistics…', 'busy');
+        render();
+        const touched = [];
+        let history = null;
+        try {
+            const groupDir = await state.root.getDirectoryHandle(state.group);
+            const folder = outputNames().stats;
+            const dir = await statsFolder(false);
+            const changes = [];
+            for (const path of dir ? (await listFolder(dir)).files.filter(name => STATS_FILE.test(name)) : []) changes.push({ dir, path, label: `${folder}-${path}`, old: await readBytes(dir, path), bytes: null });
+            await commitChanges(groupDir, changes, new Date(), touched, (handle) => { history = handle; });
+            state.oldStats = 0;
+            setMsg('g9-msg', `Moved ${plural(changes.length, 'earlier statistics file')} to the history folder.`, 'ok');
+        } catch (e) {
+            const restored = await restoreFiles(history, touched);
+            setMsg('g9-msg', restored
+                ? 'The earlier statistics could not be moved, and nothing was changed. Check your browser\'s permission to edit the folder, then try again.'
+                : 'Moving failed, and some files could not be put back. Copies are in the history folder.', 'bad');
+        } finally {
+            state.busy = false;
+            render();
+        }
+    }
+
+    function oldStatsWarning() {
+        return state.oldStats > 0 && !state.statsWritten && (state.statsChoice === 'no' || (state.statsChoice === 'yes' && !!state.stats && !statsRunnable()));
     }
 
     async function restoreFiles(history, touched) {
@@ -908,9 +1213,15 @@
             state.busy = false;
             if (state.upToDate) state.saved = true;
         }
-        if (n === 9) {
+        if (n === 8) {
+            state.busy = true;
+            render();
+            await checkOldStats();
+            state.busy = false;
+        }
+        if (n === 10) {
             state.finished = true;
-            setMsg('g9-msg', `All steps are complete for ${groupTitle()}.`, 'ok');
+            setMsg('g10-msg', `All steps are complete for ${groupTitle()}.`, 'ok');
             render();
             return;
         }
@@ -959,7 +1270,11 @@
     window.addEventListener('beforeunload', (event) => { if (state.busy) event.preventDefault(); });
     $('g7-run').addEventListener('click', calculateKinematics);
     $('g8-save').addEventListener('click', save);
-    $('g9-restart').addEventListener('click', () => {
+    document.querySelectorAll('[data-stats]').forEach(button => button.addEventListener('click', () => chooseStats(button.dataset.stats)));
+    document.querySelectorAll('[data-order]').forEach(button => button.addEventListener('click', () => chooseOrder(button.dataset.order)));
+    $('g9-save').addEventListener('click', saveStats);
+    $('g9-move').addEventListener('click', moveOldStats);
+    $('g10-restart').addEventListener('click', () => {
         resetAfter(0);
         state.reached = 1;
         state.open = 1;

@@ -422,23 +422,43 @@ console.log('PROPORTIONS AND PSE');
     const r008 = block('008', 2, 5, 'baseline-3', [[1, 10, 10], [2, 10, 10], [3, 10, 10], [4, 8, 10], [5, 5, 10], [6, 1, 10], [7, 0, 10], [8, 0, 10], [9, 0, 10], [10, 0, 10], [11, 1, 10]], 'LEFT');
     const r001 = block('001', 1, 1, 'baseline-1', [[1, 2, 3], [2, 0, 6], [3, 3, 5], [4, 1, 8], [5, 5, 8], [6, 1, 3], [7, 6, 10], [8, 1, 3], [9, 1, 2], [10, 3, 8], [11, 2, 6]], 'LEFT');
     const flat = block('006', 1, 1, 'baseline-1', Array.from({ length: 11 }, (_, i) => [i + 1, 0, 10]), 'LEFT');
-    const proportions = A.proportionRows([...r001, ...flat, ...r008], { '001': 'LEFT', '006': 'LEFT', '008': 'LEFT' });
-    ok(proportions.length === 33 && proportions[0].Proportion === 66.6666666666667 && proportions[3].Proportion === 12.5 && proportions[0].targeted_hits === 2 && proportions[0].total_trials === 3, 'proportions match the R script to the printed digit');
+    const proportions = A.proportionRows([...r001, ...flat, ...r008], { '001': 'RIGHT', '006': 'RIGHT', '008': 'RIGHT' });
+    ok(proportions.length === 33 && proportions[0].Proportion === 33.3333333333333 && proportions[3].Proportion === 87.5 && proportions[0].counted_hits === 1 && proportions[0].total_trials === 3, 'each proportion is 100 minus the R script\'s, because the other hand is counted');
+    ok(proportions.every(row => row.CountedHand === 'RIGHT' && row.Mirrored === 'no') && proportions.slice(0, 11).map(row => row.Target).join() === '1,2,3,4,5,6,7,8,9,10,11', 'a right-sided participant keeps the recorded targets and is not mirrored');
     const pse = A.pseRows(proportions);
     const byId = Object.fromEntries(pse.map(row => [row.ID, row]));
-    ok(Math.abs(byId['008'].PSE - 4.99792409586191) < 1e-12 && byId['008'].PSE_bounded === false, 'a PSE inside targets 1 to 11 matches the R script (4.99792409586191)');
+    ok(Math.abs(byId['008'].PSE - 4.99792409586191) < 1e-12 && byId['008'].PSE_bounded === false, 'counting the other hand leaves the PSE as in the R script (4.99792409586191)');
     ok(Math.abs(byId['001'].PSE_raw - -125.412358976724) < 1e-9 && byId['001'].PSE === 1 && byId['001'].PSE_bounded === true, 'a PSE outside targets 1 to 11 is set to 1 and flagged, as in the R script');
     ok(Math.abs(byId['006'].PSE_raw) > 1000 && byId['006'].PSE === null && byId['006'].PSE_bounded === null, 'a curve too flat to fit gives no PSE, as in the R script');
+    const swap = { LEFT: 'RIGHT', RIGHT: 'LEFT' };
+    const flipped = (rows) => rows.map(row => ({ ...row, Target: 12 - row.Target, Hand: row.Hand === null ? null : swap[row.Hand] }));
+    const mirrored = A.proportionRows(flipped([...r001, ...flat, ...r008]), { '001': 'LEFT', '006': 'LEFT', '008': 'LEFT' });
+    ok(mirrored.length === 33 && mirrored.every((row, i) => row.Target === proportions[i].Target && row.Proportion === proportions[i].Proportion && row.counted_hits === proportions[i].counted_hits && row.total_trials === proportions[i].total_trials && row.CountedHand === 'LEFT' && row.Mirrored === 'yes'), 'a left-sided participant mirrored back gives exactly the proportions of the right-sided original');
+    const mirroredPse = Object.fromEntries(A.pseRows(mirrored).map(row => [row.ID, row]));
+    ok(['001', '006', '008'].every(id => mirroredPse[id].Mirrored === 'yes' && mirroredPse[id].PSE === byId[id].PSE && mirroredPse[id].PSE_bounded === byId[id].PSE_bounded && (byId[id].PSE_raw === null ? mirroredPse[id].PSE_raw === null : Math.abs(mirroredPse[id].PSE_raw - byId[id].PSE_raw) < 1e-9)), 'and the same PSE, bounds and flags');
+    const asLeft = Object.fromEntries(A.pseRows(A.proportionRows(r008, { '008': 'LEFT' })).map(row => [row.ID, row]));
+    ok(Math.abs(asLeft['008'].PSE - (12 - 4.99792409586191)) < 1e-12 && asLeft['008'].Mirrored === 'yes', 'the same reaches counted for a left-sided participant give 12 minus the PSE');
+    const leftHander = A.proportionRows(block('012', 1, 1, 'baseline-1', [[1, 9, 10], [6, 5, 10], [11, 1, 10]], 'LEFT'), { '012': 'LEFT' });
+    ok(leftHander.map(row => `${row.Target}:${row.Proportion}`).join() === '1:10,6:50,11:90', 'for a left-sided participant, recorded target 11 (far right) becomes target 1, and the curve rises towards the dominant side');
     const skipped = A.proportionRows(block('009', 1, 1, 'baseline-1', [[1, 0, 3], [2, 1, 3, true], [3, 3, 3]], 'RIGHT'), { '009': 'RIGHT' });
-    ok(skipped[1].targeted_hits === null && skipped[1].Proportion === null && skipped[1].total_trials === 3 && A.pseRows(skipped)[0].points.filter(p => p.share !== null).length === 2, 'a target with a skipped trial is left out of the fit, as in the R script');
+    ok(skipped[1].counted_hits === null && skipped[1].Proportion === null && skipped[1].total_trials === 3 && A.pseRows(skipped)[0].points.filter(p => p.share !== null).length === 2, 'a target with a skipped trial is left out of the fit, as in the R script');
     ok(A.pseRows(A.proportionRows(block('010', 1, 1, 'baseline-1', [[4, 1, 2]], 'LEFT'), { '010': 'LEFT' }))[0].PSE_raw === null, 'one target alone gives no PSE');
     const unknown = { pse: A.pseRows(A.proportionRows(block('011', 1, 1, 'baseline-1', [[1, 1, 2], [2, 1, 2]], 'LEFT'), { '011': '' })) };
-    ok(unknown.pse[0].PSE === null && A.pseProblems(unknown, 'patients')[0] === 'Participant 011: the more affected hand is not known, so their proportions and PSE are blank.', 'an unknown targeted hand is listed as a problem');
+    ok(unknown.pse[0].PSE === null && unknown.pse[0].Mirrored === '' && unknown.pse[0].points.every(p => p.Target <= 2) && A.pseProblems(unknown, 'patients')[0] === 'Participant 011: the less affected hand is not known, so their proportions and PSE are blank.' && A.pseProblems(unknown, 'controls')[0] === 'Participant 011: the dominant hand is not known, so their proportions and PSE are blank.', 'an unknown hand is listed as a problem, and the targets are not mirrored');
     const recorded = A.build([await zipOf('a.zip', planBlocks('950', ['N'], 11, '10', { info: { DominantHand: 'LEFT' } }))], { group: 'controls' });
+    const before = A.toCsv(A.COLUMNS, recorded.rows);
     const tables = A.pseTables(recorded);
-    ok(tables.targeted['950'] === 'RIGHT' && tables.proportions.every(row => row.TargetedHand === 'RIGHT'), 'the targeted hand is the other hand from the one recorded');
+    const physical = recorded.rows.filter(row => row.Target !== null);
+    ok(tables.counted['950'] === 'LEFT' && tables.proportions.every(row => row.CountedHand === 'LEFT' && row.Mirrored === 'yes') && tables.pse.every(row => row.Mirrored === 'yes'), 'the hand counted is the one recorded, and a left hand is mirrored');
+    ok(tables.proportions.every((row, i, all) => i === 0 || all[i - 1].Target < row.Target) && tables.proportions.every(row => physical.filter(r => r.Target === 12 - row.Target).length === row.total_trials && physical.filter(r => r.Target === 12 - row.Target && r.Hand === 'LEFT').length === row.counted_hits), 'each mirrored target counts the reaches recorded at 12 minus it, in order');
+    ok(A.toCsv(A.COLUMNS, recorded.rows) === before && A.reportText([], recorded, 'x', null, 'controls') && A.toCsv(A.COLUMNS, recorded.rows) === before, 'handDB keeps the recorded targets and hands');
+    const right = A.pseTables(A.build([await zipOf('r.zip', planBlocks('952', ['N'], 11, '10', { info: { DominantHand: 'RIGHT' } }))], { group: 'controls' }));
+    ok(right.counted['952'] === 'RIGHT' && right.proportions.every(row => row.Mirrored === 'no'), 'a right hand is not mirrored');
+    const report = A.reportText([], recorded, 'x', null, 'controls');
+    ok(report.includes('Proportion: the percentage of reaches made with the dominant hand.') && report.includes('Participants with mirrored targets: 950') && A.reportText([], A.build([await zipOf('r.zip', planBlocks('952', ['N'], 11, '10', { info: { DominantHand: 'RIGHT' } }))], { group: 'controls' }), 'x', null, 'controls').includes('Participants with mirrored targets: none'), 'the report says which hand is counted and who is mirrored');
     const csv = A.toCsv(A.PSE_COLUMNS, tables.pse);
-    ok(csv.split('\n')[0] === '"ID","Session","Block","BlockType","BlockNum","TargetedHand","PSE_raw","PSE","PSE_bounded","Experiment"' && /,(TRUE|FALSE|NA),""\n$/.test(csv), 'the PSE master has the R columns, with Session for Week, then Experiment');
+    ok(csv.split('\n')[0] === '"ID","Session","Block","BlockType","BlockNum","CountedHand","PSE_raw","PSE","PSE_bounded","Mirrored","Experiment"' && /,(TRUE|FALSE|NA),"yes",""\n$/.test(csv), 'the PSE master has the R columns with the hand counted, then Mirrored and Experiment');
+    ok(A.toCsv(A.PROP_COLUMNS, tables.proportions).split('\n')[0] === '"ID","Session","Block","BlockType","BlockNum","Target","total_trials","counted_hits","CountedHand","Proportion","Mirrored","Experiment"', 'the proportions master has the hand counted, then Mirrored and Experiment');
     ok(A.comparePse(csv, tables.pse).changed === 0 && A.comparePse(csv, tables.pse).added === 0 && A.compareProportions(A.toCsv(A.PROP_COLUMNS, tables.proportions), tables.proportions).changed === 0, 'an unchanged PSE master and proportions master compare as unchanged');
     const grown = A.pseTables(A.build([await zipOf('a.zip', planBlocks('950', ['N'], 11, '10', { info: { DominantHand: 'LEFT' } })), await zipOf('b.zip', planBlocks('951', ['N', 'B'], 11, '11'))], { group: 'controls' }));
     const added = A.comparePse(csv, grown.pse);
@@ -490,7 +510,7 @@ console.log('QUESTIONNAIRES');
     const questFiles = (id, lastStart, status, a, opts) => {
         const o = opts || {};
         const prefix = `${o.practice ? 'PRACTICE_' : ''}${id}_`;
-        const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: !!o.practice, appVersion: '2.10.0', afterBlock: o.afterBlock || 2, status, submittedAt: o.submittedAt || '2026-11-12T11:00:00.000Z' };
+        const meta = { id, sessionId: 's-' + id, lastBlockStart: lastStart, practice: !!o.practice, appVersion: '2.10.1', afterBlock: o.afterBlock || 2, status, submittedAt: o.submittedAt || '2026-11-12T11:00:00.000Z' };
         return [{ path: `questionnaires/${prefix}questionnaire-${STAMP}.csv`, parts: [Qc.toCsv(Qc.COLUMNS, Qc.rawRows(defs, a || {}, meta))] }]
             .concat(o.noDefs ? [] : [{ path: `questionnaires/${prefix}questionnaire-definitions-${STAMP}.json`, parts: [JSON.stringify(Qc.snapshot(o.defs || defs))] }]);
     };
@@ -556,7 +576,7 @@ console.log('QUESTIONNAIRES');
 
     const zeroBlocks = blocks('211', '17');
     const zeroStart = zeroBlocks[1].start;
-    const zeroInfo = info({ ParticipantID: '211', AppVersion: '2.10.0', SessionStartISO: zeroStart, SessionEndISO: zeroStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
+    const zeroInfo = info({ ParticipantID: '211', AppVersion: '2.10.1', SessionStartISO: zeroStart, SessionEndISO: zeroStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
     const zeroZip = await zipOf('211-final.zip', zeroBlocks.slice(0, 1), [
         { path: `block2/211_block2_session-info-${STAMP}.csv`, parts: [zeroInfo] },
         { path: `block2/211_block2_kinematics-LEFT-${STAMP}.csv`, parts: [KIN] },
@@ -603,7 +623,7 @@ console.log('QUESTIONNAIRES');
 
     const zeroSplitBlocks = blocks('221', '25');
     const zeroSplitStart = zeroSplitBlocks[1].start;
-    const zeroSplitInfo = info({ ParticipantID: '221', AppVersion: '2.10.0', SessionStartISO: zeroSplitStart, SessionEndISO: zeroSplitStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
+    const zeroSplitInfo = info({ ParticipantID: '221', AppVersion: '2.10.1', SessionStartISO: zeroSplitStart, SessionEndISO: zeroSplitStart, EndReason: 'ended-early', Condition: 2, Mode: 'standard', TotalTrials: 22, TrialsCompleted: 0, Block: 2, PlannedBlocks: 2, Plan: planText(['N', 'B']) });
     const zeroData = await zipOf('221.zip', zeroSplitBlocks.slice(0, 1), [{ path: `block2/221_block2_session-info-${STAMP}.csv`, parts: [zeroSplitInfo] }]);
     const zeroAnswers = await zipOf('221-questionnaires.zip', [], questFiles('221', zeroSplitStart, 'submitted', answers()));
     const zeroSplit = A.build([zeroData, zeroAnswers]);

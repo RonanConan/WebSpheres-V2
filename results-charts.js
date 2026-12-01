@@ -178,8 +178,8 @@ const ResultsCharts = (() => {
     function handUseSets(run, dominant) {
         return trialSets(run).map(s => {
             const hits = s.trials.filter(t => t.hit !== 'SKIP' && (t.hand === 'LEFT' || t.hand === 'RIGHT'));
-            const other = hits.filter(t => t.hand !== dominant).length;
-            return { first: s.first, last: s.last, value: hits.length ? 100 * other / hits.length : null, n: hits.length };
+            const own = hits.filter(t => t.hand === dominant).length;
+            return { first: s.first, last: s.last, value: hits.length ? 100 * own / hits.length : null, n: hits.length };
         });
     }
 
@@ -799,14 +799,14 @@ const ResultsCharts = (() => {
             title: 'Hand use across session',
             height: () => SESSION_H,
             draw: (ctx, width, data, opts, theme, hits) => {
-                const top = header(ctx, width, data, theme, 'Hand use across session', [`Percentage of hits made with the ${data.patient ? 'more affected hand' : 'non-dominant hand'}, calculated in groups of ${SET_SIZE} trials. ${data.patient ? 'Less affected hand' : 'Dominant hand'}: ${data.dominant}.`]);
+                const top = header(ctx, width, data, theme, 'Hand use across session', [`Percentage of hits made with the ${data.patient ? 'less affected hand' : 'dominant hand'}, calculated in groups of ${SET_SIZE} trials. ${data.patient ? 'Less affected hand' : 'Dominant hand'}: ${data.dominant}.`]);
                 sessionPlot(ctx, width, top, data, theme, hits, {
                     sets: (run) => handUseSets(run, data.dominantCode),
                     max: (all) => Math.min(100, niceMax(Math.max(10, ...all.map(s => s.value).filter(v => v !== null)))),
                     reference: 50,
                     format: v => String(Math.round(v * 10) / 10),
-                    yTitle: `${data.patient ? 'More affected hand' : 'Non-dominant hand'} (% of hits)`,
-                    lines: [{ key: 'value', color: data.dominantCode === 'LEFT' ? theme.right : theme.left, tip: (s, v) => `${Math.round(v)}% of ${s.n} hits` }]
+                    yTitle: `${data.patient ? 'Less affected hand' : 'Dominant hand'} (% of hits)`,
+                    lines: [{ key: 'value', color: data.dominantCode === 'LEFT' ? theme.left : theme.right, tip: (s, v) => `${Math.round(v)}% of ${s.n} hits` }]
                 });
             }
         },

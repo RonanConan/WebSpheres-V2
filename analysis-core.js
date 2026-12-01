@@ -1,8 +1,8 @@
 const WebSpheresAnalysis = (() => {
-    const VERSION = '1.11.0';
+    const VERSION = '1.13.0';
     const COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Trial', 'Target', 'Hand', 'Points', 'HitType', 'DecisionTime', 'MovementTime', 'BlockOrder', 'Phase', 'Condition', 'Mode', 'Group', 'DominantHand', 'LessAffectedHand', 'Experiment'];
-    const PROP_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Target', 'total_trials', 'targeted_hits', 'TargetedHand', 'Proportion', 'Experiment'];
-    const PSE_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'TargetedHand', 'PSE_raw', 'PSE', 'PSE_bounded', 'Experiment'];
+    const PROP_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'Target', 'total_trials', 'counted_hits', 'CountedHand', 'Proportion', 'Mirrored', 'Experiment'];
+    const PSE_COLUMNS = ['ID', 'Session', 'Block', 'BlockType', 'BlockNum', 'CountedHand', 'PSE_raw', 'PSE', 'PSE_bounded', 'Mirrored', 'Experiment'];
     const BLOCK_COLUMNS = ['ID', 'Session', 'Block', 'BlockOrder', 'BlockType', 'BlockNum', 'Phase', 'Condition', 'Mode', 'BlockStart', 'BlockEnd', 'PlannedTrials', 'CompletedTrials', 'RowsInHandDB', 'EndReason', 'Plan', 'AppVersion', 'Practice', 'KinematicsFiles', 'SourceZip', 'SourceFolder', 'OtherCopies', 'Group', 'DominantHand', 'LessAffectedHand', 'Experiment'];
     const GROUPS = { patients: 'Patient', controls: 'Control' };
     const REQUIRED = ['Trial', 'Target', 'Hand', 'Points', 'HitType', 'DecisionTime', 'TotalMovementTime'];
@@ -702,39 +702,45 @@ const WebSpheresAnalysis = (() => {
         return { blocks, dominant };
     }
 
-    const OTHER_HAND = { LEFT: 'RIGHT', RIGHT: 'LEFT' };
     const DOUBLE_EPSILON = 2.220446049250313e-16;
+    const MIRROR = 12;
     const rValue = (x) => (Math.abs(x) >= 1e15 ? x : Number(x.toPrecision(15)));
 
-    function targetedHands(result) {
-        const targeted = Object.create(null);
-        recordedHands(result.blocks).forEach((hands, id) => { targeted[id] = hands.size === 1 ? OTHER_HAND[Array.from(hands)[0]] || '' : ''; });
-        return targeted;
+    function countedHands(result) {
+        const counted = Object.create(null);
+        recordedHands(result.blocks).forEach((hands, id) => {
+            const hand = hands.size === 1 ? Array.from(hands)[0] : '';
+            counted[id] = hand === 'LEFT' || hand === 'RIGHT' ? hand : '';
+        });
+        return counted;
     }
 
-    function proportionRows(rows, targeted) {
+    function proportionRows(rows, counted) {
         const blocks = new Map();
         rows.forEach(row => {
             if (row.Target === null || row.Target === undefined) return;
-            const key = `${row.ID}|${row.Session}|${row.BlockOrder}`;
+            const key = `${row.ID}|${row.Session}|${row.BlockOrder}|${row.Block}`;
             if (!blocks.has(key)) blocks.set(key, { row, targets: new Map() });
             const targets = blocks.get(key).targets;
             if (!targets.has(row.Target)) targets.set(row.Target, { total: 0, hits: 0, missingHand: false });
             const count = targets.get(row.Target);
             count.total++;
             if (row.Hand === null) count.missingHand = true;
-            else if (row.Hand === targeted[row.ID]) count.hits++;
+            else if (row.Hand === counted[row.ID]) count.hits++;
         });
         const out = [];
         blocks.forEach(({ row, targets }) => {
-            const hand = targeted[row.ID] || '';
-            Array.from(targets.keys()).sort((a, b) => a - b).forEach(target => {
+            const hand = counted[row.ID] || '';
+            const mirrored = hand === 'LEFT';
+            const place = (target) => (mirrored ? MIRROR - target : target);
+            Array.from(targets.keys()).sort((a, b) => place(a) - place(b)).forEach(target => {
                 const count = targets.get(target);
                 const known = !!hand && !count.missingHand;
                 const share = known ? count.hits / count.total * 100 : null;
                 out.push({
-                    ID: row.ID, Session: row.Session, Block: row.Block, BlockType: row.BlockType, BlockNum: row.BlockNum, Target: target,
-                    total_trials: count.total, targeted_hits: known ? count.hits : null, TargetedHand: hand, Proportion: share === null ? null : rValue(share), Experiment: row.Experiment || '',
+                    ID: row.ID, Session: row.Session, Block: row.Block, BlockType: row.BlockType, BlockNum: row.BlockNum, Target: place(target),
+                    total_trials: count.total, counted_hits: known ? count.hits : null, CountedHand: hand, Proportion: share === null ? null : rValue(share), Experiment: row.Experiment || '',
+                    Mirrored: hand ? (mirrored ? 'yes' : 'no') : '',
                     share, BlockOrder: row.BlockOrder
                 });
             });
@@ -801,30 +807,31 @@ const WebSpheresAnalysis = (() => {
     function pseRows(proportions) {
         const blocks = new Map();
         proportions.forEach(row => {
-            const key = `${row.ID}|${row.Session}|${row.BlockOrder}`;
+            const key = `${row.ID}|${row.Session}|${row.BlockOrder}|${row.Block}`;
             if (!blocks.has(key)) blocks.set(key, []);
             blocks.get(key).push(row);
         });
         return Array.from(blocks.values()).map(points => {
             const first = points[0];
-            const fit = first.TargetedHand ? pseFor(points) : { raw: null, pse: null, bounded: null, coef: null };
+            const fit = first.CountedHand ? pseFor(points) : { raw: null, pse: null, bounded: null, coef: null };
             return {
-                ID: first.ID, Session: first.Session, Block: first.Block, BlockType: first.BlockType, BlockNum: first.BlockNum, TargetedHand: first.TargetedHand,
+                ID: first.ID, Session: first.Session, Block: first.Block, BlockType: first.BlockType, BlockNum: first.BlockNum, CountedHand: first.CountedHand,
                 PSE_raw: fit.raw === null ? null : rValue(fit.raw), PSE: fit.pse === null ? null : rValue(fit.pse), PSE_bounded: fit.bounded, Experiment: first.Experiment || '',
+                Mirrored: first.Mirrored,
                 BlockOrder: first.BlockOrder, coef: fit.coef, points
             };
         });
     }
 
     function pseTables(result) {
-        const targeted = targetedHands(result);
-        const proportions = proportionRows(result.rows, targeted);
-        return { targeted, proportions, pse: pseRows(proportions) };
+        const counted = countedHands(result);
+        const proportions = proportionRows(result.rows, counted);
+        return { counted, proportions, pse: pseRows(proportions) };
     }
 
     function pseProblems(tables, group) {
-        const hand = group === 'patients' ? 'more affected hand' : 'non-dominant hand';
-        const unknown = Array.from(new Set(tables.pse.filter(row => !row.TargetedHand).map(row => row.ID))).sort(compareText);
+        const hand = group === 'patients' ? 'less affected hand' : 'dominant hand';
+        const unknown = Array.from(new Set(tables.pse.filter(row => !row.CountedHand).map(row => row.ID))).sort(compareText);
         return unknown.map(id => `Participant ${id || '(no ID)'}: the ${hand} is not known, so their proportions and PSE are blank.`);
     }
 
@@ -953,6 +960,9 @@ const WebSpheresAnalysis = (() => {
             `Blocks with a PSE inside targets 1 to 11: ${count(row => row.PSE !== null && !row.PSE_bounded)}`,
             `Blocks with a PSE outside targets 1 to 11, set to 1 or 11: ${count(row => row.PSE_bounded === true)}`,
             `Blocks without a PSE: ${count(row => row.PSE === null)}`,
+            `Proportion: the percentage of reaches made with the ${group === 'patients' ? 'less affected' : 'dominant'} hand.`,
+            `Targets are numbered from the ${group === 'patients' ? 'more affected' : 'non-dominant'} side (1) to the ${group === 'patients' ? 'less affected' : 'dominant'} side (11). For participants whose ${group === 'patients' ? 'less affected' : 'dominant'} hand is the left, the targets are mirrored (12 minus the recorded target), and so is the PSE.`,
+            `Participants with mirrored targets: ${Array.from(new Set(tables.pse.filter(row => row.Mirrored === 'yes').map(row => row.ID))).sort(compareText).join(', ') || 'none'}`,
             '',
             'PSE problems:', ...list(pseProblems(tables, group)),
             '',
@@ -982,7 +992,7 @@ const WebSpheresAnalysis = (() => {
 
     function fileNames(group, practice) {
         const prefix = practice ? 'PRACTICE_' : '';
-        return { master: `${prefix}handDB_${group}.csv`, kinematics: `${prefix}kinematicsDB_${group}.csv`, details: `${prefix}kinematics_details`, blocks: `${prefix}blocks_${group}.csv`, report: `${prefix}report_${group}.txt`, proportions: `${prefix}propDB_${group}.csv`, pse: `${prefix}pseDB_${group}.csv`, quest: `${prefix}questDB_${group}.csv`, questScores: `${prefix}questScoresDB_${group}.csv` };
+        return { master: `${prefix}handDB_${group}.csv`, kinematics: `${prefix}kinematicsDB_${group}.csv`, details: `${prefix}kinematics_details`, blocks: `${prefix}blocks_${group}.csv`, report: `${prefix}report_${group}.txt`, proportions: `${prefix}propDB_${group}.csv`, pse: `${prefix}pseDB_${group}.csv`, quest: `${prefix}questDB_${group}.csv`, questScores: `${prefix}questScoresDB_${group}.csv`, stats: `${prefix}stats` };
     }
 
     async function addChecksums(exportsRead) {
